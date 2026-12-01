@@ -43,11 +43,11 @@ function errorHandler(err, req, res, next) {
   const apiError = normalizeError(err);
 
   if (!apiError) {
-    console.error(`[${req.method} ${req.originalUrl}]`, err);
+    console.error('[%s %s]', req.method, req.originalUrl, err);
     return res.status(500).json({ success: false, message: 'Internal server error.' });
   }
 
-  if (apiError.statusCode >= 500) console.error(`[${req.method} ${req.originalUrl}]`, err);
+  if (apiError.statusCode >= 500) console.error('[%s %s]', req.method, req.originalUrl, err);
 
   const body = { success: false, message: apiError.message };
   if (apiError.errors) body.errors = apiError.errors;
