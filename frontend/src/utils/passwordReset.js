@@ -8,11 +8,11 @@ let resetTokenInMemory = '';
  * Progress of a password recovery, kept in sessionStorage so a page reload does not lose it.
  * Only the email and timing are stored; the code is checked by the server and the reset token stays
  * in memory (after a reload the user verifies a code again).
- * @typedef {{ email: string, code: string, expiresAt: number, attempts: number, verified: boolean, verifiedAt?: number, resetToken?: string }} PasswordResetFlow
+ * @typedef {{ email: string, code: string, expiresAt: number, attempts: number, verified: boolean, verifiedAt?: number, resetToken?: string }} RecoveryProgress
  */
 
-/** @returns {PasswordResetFlow | null} */
-export function readPasswordReset() {
+/** @returns {RecoveryProgress | null} */
+export function readRecoveryProgress() {
     try {
         const value = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
         if (!value || typeof value.email !== 'string') return null;
@@ -24,8 +24,8 @@ export function readPasswordReset() {
     }
 }
 
-/** @param {PasswordResetFlow} flow */
-export function savePasswordReset(flow) {
+/** @param {RecoveryProgress} flow */
+export function saveRecoveryProgress(flow) {
     resetTokenInMemory = flow.resetToken || '';
     const {email, expiresAt, attempts, verified, verifiedAt} = flow;
     try {
@@ -35,12 +35,12 @@ export function savePasswordReset(flow) {
     return flow;
 }
 
-/** @param {PasswordResetFlow | null} flow */
-export function isPasswordResetVerified(flow) {
+/** @param {RecoveryProgress | null} flow */
+export function isRecoveryVerified(flow) {
     return Boolean(flow?.verified && flow.resetToken && flow.verifiedAt && Date.now() - flow.verifiedAt < verifiedLifetime);
 }
 
-export function clearPasswordReset() {
+export function clearRecoveryProgress() {
     resetTokenInMemory = '';
     try {
         sessionStorage.removeItem(storageKey);

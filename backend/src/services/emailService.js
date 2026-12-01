@@ -24,18 +24,18 @@ const outbox = [];
 
 /**
  * Sends an email. Returns true if it was handed to the SMTP server.
- * Without SMTP the message is not delivered; outside production the text is printed to the
- * server console so development works with no mail server. `consoleText` replaces the body in
- * that console output when the message holds a secret that must never be written to a log.
+ * Without SMTP the message is not delivered; outside production `devLog` (if given) is printed to
+ * the server console so development works with no mail server. The email body itself is never
+ * logged: each caller decides what is safe to print, and messages holding a secret leave it out.
  */
-async function send({ to, subject, text, html, consoleText = text }) {
+async function send({ to, subject, text, html, devLog }) {
   if (config.isTest) {
     outbox.push({ to, subject, text });
     return true;
   }
   if (!isConfigured()) {
     if (config.isProduction) console.warn(`SMTP is not configured; email "${subject}" to ${to} was not sent.`);
-    else console.log(`\n[dev email] To: ${to}\n[dev email] ${subject}\n${consoleText}\n`);
+    else console.log(`\n[dev email] To: ${to}\n[dev email] ${subject}\n${devLog || '(body not logged)'}\n`);
     return false;
   }
   try {
@@ -63,15 +63,16 @@ function sendOtp({ to, name, code, purpose }) {
   const minutes = config.otp.expiryMinutes;
   const text = `Hello ${name},\n\n${copy.intro}: ${code}\n\nThe code expires in ${minutes} minutes. If you did not request it, you can ignore this email.`;
   const html = `<p>Hello ${escapeHtml(name)},</p><p>${copy.intro}:</p><p style="font-size:24px;letter-spacing:4px"><strong>${escapeHtml(code)}</strong></p><p>The code expires in ${minutes} minutes. If you did not request it, you can ignore this email.</p>`;
-  return send({ to, subject: copy.subject, text, html });
+  // The one-time code is printed in development so recovery can be tested without SMTP.
+  return send({ to, subject: copy.subject, text, html, devLog: text });
 }
 
 function sendWelcome({ to, name, temporaryPassword }) {
   const text = `Hello ${name},\n\nAn account was created for you on RetailTrack.\nEmail: ${to}\nTemporary password: ${temporaryPassword}\n\nSign in and change your password from Settings.`;
   const html = `<p>Hello ${escapeHtml(name)},</p><p>An account was created for you on RetailTrack.</p><p>Email: ${escapeHtml(to)}<br>Temporary password: <strong>${escapeHtml(temporaryPassword)}</strong></p><p>Sign in and change your password from Settings.</p>`;
   // The password is not logged: when no email is sent, the API returns it to the admin instead.
-  const consoleText = `Hello ${name},\n\nAn account was created for you on RetailTrack.\nEmail: ${to}\nTemporary password: (not logged; shown to the admin who created the account)`;
-  return send({ to, subject: 'Your RetailTrack account', text, html, consoleText });
+  const devLog = `Hello ${name},\n\nAn account was created for you on RetailTrack.\nEmail: ${to}\nTemporary password: (not logged; shown to the admin who created the account)`;
+  return send({ to, subject: 'Your RetailTrack account', text, html, devLog });
 }
 
 module.exports = { isConfigured, sendOtp, sendWelcome, outbox };
