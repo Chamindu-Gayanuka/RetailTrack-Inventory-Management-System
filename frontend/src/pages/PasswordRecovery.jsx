@@ -17,10 +17,10 @@ import {api} from '../api/client.js';
 import OtpInput from '../components/OtpInput.jsx';
 import {getPasswordStrength, maskEmail, passwordValidationError} from '../utils/credentials.js';
 import {
-    clearPasswordReset,
-    isPasswordResetVerified,
-    readPasswordReset,
-    savePasswordReset
+    clearRecoveryProgress,
+    isRecoveryVerified,
+    readRecoveryProgress,
+    saveRecoveryProgress
 } from '../utils/passwordReset.js';
 
 /** @typedef {(path: string) => void} Navigate */
@@ -65,7 +65,7 @@ export function ForgotPassword({navigate}) {
             setError(requestError instanceof Error ? requestError.message : 'Could not send the code. Try again.');
             return;
         }
-        savePasswordReset({email: email.trim().toLowerCase(), code: '', expiresAt: Date.now() + 10 * 60 * 1000, attempts: 0, verified: false});
+        saveRecoveryProgress({email: email.trim().toLowerCase(), code: '', expiresAt: Date.now() + 10 * 60 * 1000, attempts: 0, verified: false});
         navigate('verify-otp');
     };
 
@@ -90,7 +90,7 @@ export function ForgotPassword({navigate}) {
 
 /** @param {{ navigate: Navigate }} props */
 export function VerifyOtp({navigate}) {
-    const [flow, setFlow] = useState(readPasswordReset);
+    const [flow, setFlow] = useState(readRecoveryProgress);
     const [code, setCode] = useState('');
     const [error, setError] = useState('');
     const [message, setMessage] = useState('');
@@ -119,10 +119,10 @@ export function VerifyOtp({navigate}) {
         }
         try {
             const json = await api.post('/auth/verify-reset-otp', {email: flow.email, otp: code}, {auth: false});
-            setFlow(savePasswordReset({...flow, verified: true, verifiedAt: Date.now(), attempts: 0, resetToken: json.data.resetToken}));
+            setFlow(saveRecoveryProgress({...flow, verified: true, verifiedAt: Date.now(), attempts: 0, resetToken: json.data.resetToken}));
             navigate('reset-password');
         } catch (requestError) {
-            setFlow(savePasswordReset({...flow, attempts: flow.attempts + 1}));
+            setFlow(saveRecoveryProgress({...flow, attempts: flow.attempts + 1}));
             setError(requestError instanceof Error ? requestError.message : 'Verification failed.');
             setCode('');
         }
@@ -130,7 +130,7 @@ export function VerifyOtp({navigate}) {
     const resend = async () => {
         try {
             await api.post('/auth/forgot-password', {email: flow.email}, {auth: false});
-            setFlow(savePasswordReset({email: flow.email, code: '', expiresAt: Date.now() + 10 * 60 * 1000, attempts: 0, verified: false}));
+            setFlow(saveRecoveryProgress({email: flow.email, code: '', expiresAt: Date.now() + 10 * 60 * 1000, attempts: 0, verified: false}));
             setNow(Date.now());
             setCode('');
             setError('');
@@ -165,7 +165,7 @@ export function VerifyOtp({navigate}) {
 
 /** @param {{ navigate: Navigate }} props */
 export function ResetPassword({navigate}) {
-    const [flow] = useState(readPasswordReset);
+    const [flow] = useState(readRecoveryProgress);
     const [password, setPassword] = useState('');
     const [confirmation, setConfirmation] = useState('');
     const [showPassword, setShowPassword] = useState(false);
@@ -179,7 +179,7 @@ export function ResetPassword({navigate}) {
         <button className="login-submit" onClick={() => navigate('login')}>Return to sign in <ArrowRight size={18}/>
         </button>
     </AuthShell>;
-    if (!flow || !isPasswordResetVerified(flow)) return <AuthShell navigate={navigate} icon={LockKeyhole}
+    if (!flow || !isRecoveryVerified(flow)) return <AuthShell navigate={navigate} icon={LockKeyhole}
                                                                    title="Verification required"
                                                                    description="Verify a current one-time code before choosing a new password.">
         <button className="login-submit"
@@ -189,7 +189,7 @@ export function ResetPassword({navigate}) {
     const submit = async (/** @type {import('react').FormEvent<HTMLFormElement>} */ event) => {
         event.preventDefault();
         setError('');
-        if (!isPasswordResetVerified(flow)) {
+        if (!isRecoveryVerified(flow)) {
             setError('Your verified session has expired. Start a new recovery request.');
             return;
         }
@@ -208,7 +208,7 @@ export function ResetPassword({navigate}) {
             setError(requestError instanceof Error ? requestError.message : 'Could not reset the password. Start a new recovery request.');
             return;
         }
-        clearPasswordReset();
+        clearRecoveryProgress();
         setComplete(true);
     };
 
