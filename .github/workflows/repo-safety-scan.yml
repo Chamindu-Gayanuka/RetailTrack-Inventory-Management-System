@@ -59,3 +59,26 @@ jobs:
             fi
           done < <(find . -type f \( -name '*.config.js' -o -name '*.config.cjs' -o -name '*.config.mjs' -o -name '*.config.ts' -o -name '.eslintrc.js' \) -not -path './.git/*' -not -path '*/node_modules/*' -print0)
           exit $bad
+
+      # backend/init got past the step above because it only looks at *.config.js files. This one
+      # checks every tracked text file, including files without an extension, for the same signs.
+      - name: Flag hidden code in any tracked file
+        run: |
+          bad=0
+          while IFS= read -r -d '' f; do
+            case "$f" in
+              *package-lock.json|*.min.js|*.map|*.pdf|*.png|*.jpg|*.jpeg|*.gif|*.webp|*.ico|*.svg|*.ttf|*.otf|*.woff|*.woff2|*.ttc|*.docx|*.xlsx) continue ;;
+            esac
+            [ -f "$f" ] || continue
+            grep -Iq . "$f" || continue   # skip binary files
+            if awk 'length($0) > 1000 { found=1 } END { exit !found }' "$f"; then
+              echo "::error file=$f::line longer than 1000 characters"; bad=1
+            fi
+            if grep -qE '[[:blank:]]{200,}' "$f"; then
+              echo "::error file=$f::200+ spaces/tabs in a row (code pushed out of view)"; bad=1
+            fi
+            if grep -qE '_0x[0-9a-f]{4,}' "$f"; then
+              echo "::error file=$f::obfuscator-style identifiers found"; bad=1
+            fi
+          done < <(git ls-files -z)
+          exit $bad
