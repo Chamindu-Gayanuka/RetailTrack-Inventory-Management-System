@@ -90,10 +90,23 @@ async function verify({ email, purpose, code }) {
   if (otp.attempts >= config.otp.maxAttempts)
     throw ApiError.badRequest(INVALID);
 
-  if (!safeEqual(hashCode(code), otp.otp_hash)) {
-    unwrap(await supabase.rpc("increment_otp_attempts", { p_otp_id: otp.id }));
+  // Reserve this attempt before checking the code (CWE-362). The update only
+  // matches while the counter still holds the value we read, so parallel
+  // guesses cannot all slip in under the limit: one wins each slot and the
+  // rest are rejected without being checked.
+  const reserved = unwrap(
+    await supabase
+      .from("otp_codes")
+      .update({ attempts: otp.attempts + 1 })
+      .eq("id", otp.id)
+      .eq("attempts", otp.attempts)
+      .is("consumed_at", null)
+      .select("id"),
+  );
+  if (!reserved || reserved.length === 0) throw ApiError.badRequest(INVALID);
+
+  if (!safeEqual(hashCode(code), otp.otp_hash))
     throw ApiError.badRequest(INVALID);
-  }
 
   // Claim the code atomically so two concurrent requests cannot both use it.
   const claimed = unwrap(

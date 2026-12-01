@@ -373,7 +373,7 @@ export function StoreProvider({children}) {
     }, [attempt, notify, reload, users]);
 
     const updateProfile = useCallback((/** @type {any} */ data) => attempt(async () => {
-        const body = Object.fromEntries(Object.entries({name: data.name, email: data.email, phone: data.phone, avatar: data.avatar}).filter(([, value]) => value !== undefined));
+        const body = Object.fromEntries(Object.entries({name: data.name, email: data.email, phone: data.phone, avatar: data.avatar, currentPassword: data.currentPassword || undefined}).filter(([, value]) => value !== undefined));
         const json = await api.patch('/users/me', body);
         const me = adaptUser(json.data.user || json.data);
         setSession((current) => current ? {...current, name: me.name, email: me.email, avatar: me.avatar} : current);
