@@ -4,7 +4,7 @@ const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 const users = require('../services/userService');
 const email = require('../services/emailService');
-const { hashPassword, generateTemporaryPassword } = require('../utils/password');
+const { hashPassword, verifyPassword, generateTemporaryPassword } = require('../utils/password');
 
 const ok = (res, data, message, status = 200) => res.status(status).json({ success: true, data, ...(message && { message }) });
 
@@ -80,7 +80,7 @@ exports.setStatus = asyncHandler(async (req, res) => {
 exports.getProfile = (req, res) => ok(res, users.toPublic(req.user));
 
 exports.updateProfile = asyncHandler(async (req, res) => {
-  const { name, email: address, phone, avatar } = req.valid.body;
+  const { name, email: address, phone, avatar, currentPassword } = req.valid.body;
   const patch = {
     ...(name !== undefined && { full_name: name }),
     ...(phone !== undefined && { phone }),
@@ -88,6 +88,12 @@ exports.updateProfile = asyncHandler(async (req, res) => {
   };
 
   if (address !== undefined && address !== req.user.email) {
+    // Changing the email controls password recovery, so it needs the same proof as a password change.
+    const self = await users.findByIdWithHash(req.user.id);
+    if (!currentPassword || !self || !(await verifyPassword(currentPassword, self.password_hash))) {
+      const message = 'Enter your current password to change your email address.';
+      throw ApiError.badRequest(message, { currentPassword: [message] });
+    }
     const existing = await users.findByEmail(address);
     if (existing && existing.id !== req.user.id) throw ApiError.conflict('This email address is already in use.');
     patch.email = address;

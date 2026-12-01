@@ -104,7 +104,7 @@ test('password recovery: code -> verify -> reset, and the code works only once',
 
   const wrong = await app.request('POST', '/api/auth/verify-reset-otp', { body: { email: 'a@apekade.lk', otp: code === '111111' ? '222222' : '111111' } });
   assert.equal(wrong.status, 400);
-  assert.match(wrong.body.message, /attempts remaining/);
+  assert.match(wrong.body.message, /invalid or has expired/);
 
   const verified = await app.request('POST', '/api/auth/verify-reset-otp', { body: { email: 'a@apekade.lk', otp: code } });
   assert.equal(verified.status, 200);
@@ -139,7 +139,28 @@ test('OTP locks after too many wrong attempts', async () => {
   }
   const res = await app.request('POST', '/api/auth/verify-reset-otp', { body: { email: 'a@apekade.lk', otp: code } });
   assert.equal(res.status, 400);
-  assert.match(res.body.message, /Too many/);
+  assert.match(res.body.message, /invalid or has expired/);
+});
+
+test('wrong OTP gets the same reply as an unknown account', async () => {
+  await seedUser({ email: 'a@apekade.lk' });
+  await app.request('POST', '/api/auth/forgot-password', { body: { email: 'a@apekade.lk' } });
+  const wrongCode = lastCode() === '000000' ? '111111' : '000000';
+  const known = await app.request('POST', '/api/auth/verify-reset-otp', { body: { email: 'a@apekade.lk', otp: wrongCode } });
+  const unknown = await app.request('POST', '/api/auth/verify-reset-otp', { body: { email: 'nobody@apekade.lk', otp: wrongCode } });
+  assert.equal(known.status, unknown.status);
+  assert.equal(known.body.message, unknown.body.message);
+});
+
+test('parallel OTP guesses cannot exceed the attempt limit', async () => {
+  await seedUser({ email: 'a@apekade.lk' });
+  await app.request('POST', '/api/auth/forgot-password', { body: { email: 'a@apekade.lk' } });
+  const code = lastCode();
+  const wrongCode = code === '000000' ? '111111' : '000000';
+  await Promise.all(Array.from({ length: 20 }, () =>
+    app.request('POST', '/api/auth/verify-reset-otp', { body: { email: 'a@apekade.lk', otp: wrongCode } })));
+  const otp = fake.rows('otp_codes').find((r) => r.email === 'a@apekade.lk' && !r.consumed_at);
+  assert.ok(otp.attempts <= 5, `attempts=${otp.attempts}`);
 });
 
 test('email verification flow with resend cooldown', async () => {
@@ -209,10 +230,15 @@ test('profile: update details, email change resets verification, duplicates reje
   assert.equal(upd.body.data.name, 'New Name');
   assert.equal(upd.body.data.emailVerified, true);
 
-  const dup = await app.request('PATCH', '/api/users/me', { headers: app.auth(token), body: { email: 'taken@apekade.lk' } });
+  const dup = await app.request('PATCH', '/api/users/me', { headers: app.auth(token), body: { email: 'taken@apekade.lk', currentPassword: 'Password123' } });
   assert.equal(dup.status, 409);
 
-  const change = await app.request('PATCH', '/api/users/me', { headers: app.auth(token), body: { email: 'fresh@apekade.lk' } });
+  const noPassword = await app.request('PATCH', '/api/users/me', { headers: app.auth(token), body: { email: 'fresh@apekade.lk' } });
+  assert.equal(noPassword.status, 400);
+  const wrongPassword = await app.request('PATCH', '/api/users/me', { headers: app.auth(token), body: { email: 'fresh@apekade.lk', currentPassword: 'Wrong999' } });
+  assert.equal(wrongPassword.status, 400);
+
+  const change = await app.request('PATCH', '/api/users/me', { headers: app.auth(token), body: { email: 'fresh@apekade.lk', currentPassword: 'Password123' } });
   assert.equal(change.body.data.email, 'fresh@apekade.lk');
   assert.equal(change.body.data.emailVerified, false);
 

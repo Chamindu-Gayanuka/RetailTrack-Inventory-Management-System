@@ -48,9 +48,16 @@ exports.updateBody = z
 exports.statusBody = z.object({ active: z.boolean() });
 
 exports.profileBody = z
-  .object({ name: nameSchema, email: emailSchema, phone: phoneSchema, avatar: avatarSchema })
+  .object({
+    name: nameSchema,
+    email: emailSchema,
+    phone: phoneSchema,
+    avatar: avatarSchema,
+    // Required by the controller when the email address changes.
+    currentPassword: z.string().min(1).max(200),
+  })
   .partial()
-  .refine((v) => Object.keys(v).length > 0, 'Provide at least one field to update.');
+  .refine((v) => Object.keys(v).some((k) => k !== 'currentPassword'), 'Provide at least one field to update.');
 
 exports.ROLES = ROLES;
 exports.emailSchema = emailSchema;

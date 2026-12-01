@@ -25,16 +25,17 @@ const outbox = [];
 /**
  * Sends an email. Returns true if it was handed to the SMTP server.
  * Without SMTP the message is not delivered; outside production the text is printed to the
- * server console so development works with no mail server.
+ * server console so development works with no mail server. `consoleText` replaces the body in
+ * that console output when the message holds a secret that must never be written to a log.
  */
-async function send({ to, subject, text, html }) {
+async function send({ to, subject, text, html, consoleText = text }) {
   if (config.isTest) {
     outbox.push({ to, subject, text });
     return true;
   }
   if (!isConfigured()) {
     if (config.isProduction) console.warn(`SMTP is not configured; email "${subject}" to ${to} was not sent.`);
-    else console.log(`\n[dev email] To: ${to}\n[dev email] ${subject}\n${text}\n`);
+    else console.log(`\n[dev email] To: ${to}\n[dev email] ${subject}\n${consoleText}\n`);
     return false;
   }
   try {
@@ -68,7 +69,9 @@ function sendOtp({ to, name, code, purpose }) {
 function sendWelcome({ to, name, temporaryPassword }) {
   const text = `Hello ${name},\n\nAn account was created for you on RetailTrack.\nEmail: ${to}\nTemporary password: ${temporaryPassword}\n\nSign in and change your password from Settings.`;
   const html = `<p>Hello ${escapeHtml(name)},</p><p>An account was created for you on RetailTrack.</p><p>Email: ${escapeHtml(to)}<br>Temporary password: <strong>${escapeHtml(temporaryPassword)}</strong></p><p>Sign in and change your password from Settings.</p>`;
-  return send({ to, subject: 'Your RetailTrack account', text, html });
+  // The password is not logged: when no email is sent, the API returns it to the admin instead.
+  const consoleText = `Hello ${name},\n\nAn account was created for you on RetailTrack.\nEmail: ${to}\nTemporary password: (not logged; shown to the admin who created the account)`;
+  return send({ to, subject: 'Your RetailTrack account', text, html, consoleText });
 }
 
 module.exports = { isConfigured, sendOtp, sendWelcome, outbox };

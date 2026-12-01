@@ -55,7 +55,7 @@ Wrong email or password: `401` with the same message either way. Deactivated acc
 **Password recovery**
 
 1. `POST /auth/forgot-password` `{ "email" }` always answers `200` ("If an account exists..."), whether or not the email is registered.
-2. `POST /auth/verify-reset-otp` `{ "email", "otp": "123456" }` returns `{ "resetToken" }` (valid 15 minutes). Wrong code: `400` with attempts remaining; 5 wrong attempts lock the code.
+2. `POST /auth/verify-reset-otp` `{ "email", "otp": "123456" }` returns `{ "resetToken" }` (valid 15 minutes). Wrong, locked or expired code, or an unknown email: the same `400` ("invalid or has expired"), so the reply never reveals whether an account exists. 5 wrong attempts lock the code.
 3. `POST /auth/reset-password` `{ "resetToken", "newPassword" }`. The token works once.
 
 **Email verification** `send` (no body) then `confirm` `{ "otp" }`. Requesting again within 60 seconds returns `429`.
@@ -73,7 +73,7 @@ Wrong email or password: `401` with the same message either way. Deactivated acc
 | PATCH | `/users/:id/status` | A | `{ "active": false }` deactivates or reactivates |
 
 * **Create** `{ "name", "email", "phone"?, "role": "CASHIER" }`. A temporary password is generated and emailed. If email is not configured, the response includes `data.temporaryPassword` once so you can hand it over. `409` if the email exists.
-* **Profile** changes to `email` mark it unverified again. `avatar` is an `https://` URL or a small base64 image data URL (JPG, PNG, WebP, GIF), or `null` to remove it. Role cannot be changed here.
+* **Profile** changes to `email` need `currentPassword` in the same body (`400` without it or when it is wrong) and mark the email unverified again. `avatar` is an `https://` URL or a small base64 image data URL (JPG, PNG, WebP, GIF), or `null` to remove it. Role cannot be changed here.
 * **Safeguards** (400): you cannot deactivate yourself, change your own role, or remove/deactivate the last active administrator. Users are never deleted, only deactivated.
 
 ## Categories

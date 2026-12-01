@@ -321,6 +321,8 @@ export function Profile() {
         role: session.role,
     };
     const [form, setForm] = useState(account);
+    const [currentPassword, setCurrentPassword] = useState('');
+    const emailChanged = form.email.trim().toLowerCase() !== (session.email || '').toLowerCase();
     const [passwordOpen, setPasswordOpen] = useState(false);
     const fileRef = useRef(/** @type {HTMLInputElement | null} */ (null));
     useEffect(() => setForm(account), [session.userId, session.name, session.email, session.avatar, profile]);
@@ -360,7 +362,12 @@ export function Profile() {
             <EmailVerification/>
             <form className="card profile-settings-card" onSubmit={(event) => {
                 event.preventDefault();
-                updateProfile(form);
+                if (emailChanged && !currentPassword) {
+                    notify('Enter your current password to change your email address.', 'error');
+                    return;
+                }
+                Promise.resolve(updateProfile({...form, currentPassword: emailChanged ? currentPassword : undefined}))
+                    .then((saved) => { if (saved) setCurrentPassword(''); });
             }}>
                 <div className="profile-form-grid">
                     <section className="form-section">
@@ -373,7 +380,11 @@ export function Profile() {
                                                             name: event.target.value
                                                         })}/></Field><Field label="Email Address"><input
                         aria-label="Email Address" type="email" value={form.email}
-                        onChange={(event) => setForm({...form, email: event.target.value})}/></Field><Field
+                        onChange={(event) => setForm({...form, email: event.target.value})}/></Field>{emailChanged &&
+                        <Field label="Current Password" hint="Required to change the email address on your account.">
+                            <input aria-label="Current Password" type="password" autoComplete="current-password"
+                                   value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)}/>
+                        </Field>}<Field
                         label="Phone Number"><input aria-label="Phone Number" value={form.phone}
                                                     onChange={(event) => setForm({
                                                         ...form,
@@ -400,7 +411,7 @@ export function Profile() {
                 <div className="form-card-footer"><span className="autosave-note"><ShieldCheck size={16}/>Changes are saved to the local data store</span>
                     <div>
                         <button type="button" className="button button-secondary"
-                                onClick={() => setForm(account)}>Cancel
+                                onClick={() => { setForm(account); setCurrentPassword(''); }}>Cancel
                         </button>
                         <button type="submit" className="button button-primary">Save Changes</button>
                     </div>
