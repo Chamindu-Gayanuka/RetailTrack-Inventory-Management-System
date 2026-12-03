@@ -3,7 +3,8 @@ name: Repo safety scan
 on:
   pull_request:
   push:
-    branches: [main, master]
+    branches: ['**']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -81,4 +82,21 @@ jobs:
               echo "::error file=$f::obfuscator-style identifiers found"; bad=1
             fi
           done < <(git ls-files -z)
+          exit $bad
+
+      - name: Block known indicators of this infection
+        run: |
+          bad=0
+          if git ls-files | grep -E '^(backend|frontend)/init$|(^|/)(config|temp_auto_push)\.bat$'; then
+            echo "::error::Known malicious or suspicious file is tracked"; bad=1
+          fi
+          if git grep -nE 'node init([^[:alnum:]_.-]|$)' -- '*package.json'; then
+            echo "::error::An npm script runs 'node init'"; bad=1
+          fi
+          if git grep -nE 'createRequire' -- '*.config.js' '*.config.mjs' '*.config.ts'; then
+            echo "::error::createRequire in a config file"; bad=1
+          fi
+          if git grep -nE '^[[:space:]]*(config|temp_auto_push)\.bat' -- '*.gitignore'; then
+            echo "::error::.gitignore hides a suspicious batch file"; bad=1
+          fi
           exit $bad
