@@ -199,8 +199,8 @@ export function Avatar({name = '', src, size = 'medium'}) {
     );
 }
 
-/** @param {{ data: Array<{ label: string, value: number, orders?: number }>, color?: string, valuePrefix?: string, height?: number }} props */
-export function BarChart({data, color = '#4b7bec', valuePrefix = 'Rs. ', height = 320}) {
+/** @param {{ data: Array<{ label: string, value: number, orders?: number }>, color?: string, valuePrefix?: string, height?: number, scaleStep?: number }} props */
+export function BarChart({data, color = '#4b7bec', valuePrefix = 'Rs. ', height = 320, scaleStep = 1000}) {
     const width = 760;
     const margin = {top: 22, right: 16, bottom: 42, left: 62};
     const innerWidth = width - margin.left - margin.right;
@@ -209,7 +209,7 @@ export function BarChart({data, color = '#4b7bec', valuePrefix = 'Rs. ', height 
     const highest = Math.max(0, ...values) * 1.12;
     const lowest = Math.min(0, ...values) * 1.12;
     const magnitude = Math.max(Math.abs(highest), Math.abs(lowest), 1);
-    const step = Math.max(1000, Math.ceil(magnitude / 4 / 5000) * 5000);
+    const step = Math.max(scaleStep, Math.ceil(magnitude / 4 / scaleStep) * scaleStep);
     const positiveSteps = Math.max(1, Math.ceil(highest / step));
     const negativeSteps = lowest < 0 ? Math.max(1, Math.ceil(Math.abs(lowest) / step)) : 0;
     const upper = positiveSteps * step;

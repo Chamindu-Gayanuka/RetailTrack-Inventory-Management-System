@@ -12,8 +12,12 @@ dist
 dist-ssr
 *.local
 
+backend/database/seed.generated.sql
+backend/database/reset-schema.sql
+
 # Editor directories and files
 .idea
+.vscode
 .DS_Store
 *.suo
 *.ntvs*
@@ -29,7 +33,3 @@ dist-ssr
 .env
 .env.*
 !.env.example
-
-# VS Code (share only the extension list)
-.vscode/*
-!.vscode/extensions.json

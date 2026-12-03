@@ -17,9 +17,10 @@ and Cashiers**.
 * The frontend reads the API address from `VITE_API_URL` **when it is built**. For the live site to use the live API,
   set `VITE_API_URL=https://retailtrack-api.onrender.com/api` in the Vercel project and redeploy from a branch that
   contains the API connection (see the Deployment section below).
-* Product images use the frontend file picker, Multer multipart upload, and Cloudinary storage through
-  `POST /api/products/:id/image-upload`. Configure the `CLOUDINARY_*` variables in `backend/.env` before testing image
-  uploads.
+* Product and profile images are sent as data URLs in normal JSON requests. With Cloudinary configured, products are
+  stored under `retailtrack/products` and profile avatars under `retailtrack/avatars`; replacing or deleting an image
+  removes the old Cloudinary asset. Without Cloudinary, small images use the database fallback. See
+  `docs/SUPABASE_DATAGRIP_SETUP.md` and the manual testing guide.
 * A complete deployment guide with every setting, a status table, backup advice and troubleshooting is in [
   `backend/docs/RetailTrack-System-Full-Report.pdf`](backend/docs/RetailTrack-System-Full-Report.pdf) (section 12).
 
@@ -111,7 +112,7 @@ RetailTrack-Inventory-Management-System/
 ├── backend/
 │   ├── database/
 │   │   ├── schema.sql        Tables, atomic functions, reports, RLS (safe to re-run)
-│   │   └── seed.sql          4 categories and 31 sample products
+│   │   └── seed.sql          4 demo users, catalogue, sales, returns, stock history and purchase orders
 │   ├── supabase/             Local Supabase (Docker) configuration and migration
 │   ├── src/
 │   │   ├── config/           Environment and Supabase client
@@ -154,7 +155,9 @@ npx supabase start          # first run downloads the images; applies schema.sql
 
 It prints the API URL (normally `http://127.0.0.1:54321`) and keys. Use the API URL as `SUPABASE_URL`, and the secret /
 `service_role` key as `SUPABASE_SERVICE_ROLE_KEY`. Studio (a web table browser) is at `http://127.0.0.1:54323`.
-`npx supabase db reset` wipes the local database and re-applies everything.
+From `backend`, run `npm run db:seed` to reset the local database and configure the administrator from `backend/.env`.
+This uses `npx` internally, so Windows does not need a globally installed Supabase CLI. Direct `npx supabase db reset`
+only runs the SQL seed and does not apply the `.env` administrator values.
 
 **Option B: a Supabase cloud project**
 
@@ -185,8 +188,8 @@ Set at least these in `backend/.env`:
 
 `SMTP_*` (one-time-code emails) and `CLOUDINARY_*` (image hosting) are optional for starting the API. Configure SMTP
 before testing email verification, password recovery and new-user emails. Configure all `CLOUDINARY_*` variables before
-using the frontend product-image upload; the Multer upload endpoint returns a configuration error when Cloudinary is not
-configured.
+using the frontend product-image upload; images are stored in Cloudinary when configured and use the database fallback
+when it is not.
 
 The API listens on `http://localhost:5000/api`. Check it with `GET /api/health`.
 
@@ -258,6 +261,11 @@ Details and results are in the [full report](backend/docs/RetailTrack-System-Ful
 Full documentation lives in [
 `backend/README.md`](backend/README.md): [Supabase setup guide](backend/docs/SUPABASE.md), [API reference](backend/docs/API.md), [SRS traceability](backend/docs/TRACEABILITY.md)
 and a [Postman collection](backend/postman/).
+
+Additional integration and operations guides:
+
+- [Supabase and JetBrains DataGrip setup](docs/SUPABASE_DATAGRIP_SETUP.md)
+- [Postman collection](postman-collection.json)
 
 All routes are under `/api`. Responses are `{ "success": true, "data": ... }` or
 `{ "success": false, "message": "...", "errors": { "field": ["..."] } }`. Send the token from `POST /auth/login` as

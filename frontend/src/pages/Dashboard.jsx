@@ -1,4 +1,4 @@
-import {useMemo, useState} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import {
     AlertTriangle,
     ArrowRight,
@@ -25,10 +25,28 @@ import {getNetSaleTotal} from '../utils/sales.js';
 
 /** @param {{ navigate: (path: string) => void }} props */
 export default function Dashboard({navigate}) {
-    const {products, categories, sales, transactions, session, settings} = useStore();
+    const {products, categories, sales, transactions, session, settings, getDashboard} = useStore();
     const [period, setPeriod] = useState(() => createPeriodState('weekly'));
+    const [serverDashboard, setServerDashboard] = useState(null);
     const [restockOpen, setRestockOpen] = useState(false);
     const periodRange = getPeriodRange(period);
+    useEffect(() => {
+        let cancelled = false;
+        const query = {
+            ...(periodRange.start ? {from: periodRange.start.toISOString()} : {}),
+            ...(periodRange.end ? {to: periodRange.end.toISOString()} : {}),
+            bucket: 'auto',
+            tz: 330,
+        };
+        getDashboard(query).then((data) => {
+            if (!cancelled) setServerDashboard(data);
+        }).catch(() => {
+            if (!cancelled) setServerDashboard(null);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [getDashboard, periodRange.start?.getTime(), periodRange.end?.getTime()]);
     const periodSales = useMemo(() => sales.filter((sale) => isDateInPeriod(sale.createdAt, period)), [sales, period]);
     const completedPeriodSales = useMemo(() => periodSales.filter((sale) => sale.status === 'Completed'), [periodSales]);
     const periodTransactions = useMemo(() => transactions.filter((transaction) => isDateInPeriod(transaction.createdAt, period)), [transactions, period]);
@@ -36,23 +54,33 @@ export default function Dashboard({navigate}) {
     const stats = useMemo(() => {
         const active = products.filter((product) => product.active);
         return {
-            active: active.length,
-            units: active.reduce((sum, product) => sum + Number(product.stock), 0),
-            periodRevenue: completedPeriodSales.reduce((sum, sale) => sum + getNetSaleTotal(sale), 0),
-            periodOrders: completedPeriodSales.length,
-            low: active.filter((product) => ['low', 'out'].includes(getStockStatus(product))).length,
-            value: active.reduce((sum, product) => sum + product.stock * product.cost, 0),
+            active: serverDashboard?.stats?.activeProducts ?? active.length,
+            units: serverDashboard?.stats?.unitsInStock ?? active.reduce((sum, product) => sum + Number(product.stock), 0),
+            periodRevenue: serverDashboard?.stats?.periodRevenue ?? completedPeriodSales.reduce((sum, sale) => sum + getNetSaleTotal(sale), 0),
+            periodOrders: serverDashboard?.stats?.periodOrders ?? completedPeriodSales.length,
+            low: serverDashboard?.stats?.lowStockProducts ?? active.filter((product) => ['low', 'out'].includes(getStockStatus(product))).length,
+            value: serverDashboard?.stats?.inventoryValue ?? active.reduce((sum, product) => sum + product.stock * product.cost, 0),
         };
-    }, [products, completedPeriodSales]);
+    }, [products, completedPeriodSales, serverDashboard]);
 
-    const chartData = useMemo(() => buildPeriodBuckets(period, sales).map((bucket) => {
-        const matching = completedPeriodSales.filter((sale) => new Date(sale.createdAt) >= bucket.start && new Date(sale.createdAt) < bucket.end);
-        return {
-            label: bucket.label,
-            value: matching.reduce((sum, sale) => sum + getNetSaleTotal(sale), 0),
-            orders: matching.length
-        };
-    }), [period, sales, completedPeriodSales]);
+    const chartData = useMemo(() => {
+        // Prefer the database report, but do not replace visible local fallback data with an
+        // empty all-zero series while the backend is still loading or has no matching rows.
+        const remote = (serverDashboard?.salesSeries || []).map((item) => ({
+            label: String(item.bucket || '').slice(0, 10),
+            value: Number(item.revenue) || 0,
+            orders: Number(item.orders) || 0,
+        }));
+        if (remote.some((item) => item.value > 0 || item.orders > 0)) return remote;
+        return buildPeriodBuckets(period, sales).map((bucket) => {
+            const matching = completedPeriodSales.filter((sale) => new Date(sale.createdAt) >= bucket.start && new Date(sale.createdAt) < bucket.end);
+            return {
+                label: bucket.label,
+                value: matching.reduce((sum, sale) => sum + getNetSaleTotal(sale), 0),
+                orders: matching.length
+            };
+        });
+    }, [period, sales, completedPeriodSales, serverDashboard]);
 
     const activeProducts = products.filter((product) => product.active);
     const critical = activeProducts.filter((product) => product.stock > 0 && product.stock <= Math.max(2, product.minStock * 0.25)).length;
@@ -113,7 +141,8 @@ export default function Dashboard({navigate}) {
                         subtitle={`Revenue for ${periodRange.label}`}
                         action={<span className="chart-legend"><i style={{background: '#4b7bec'}}/>Revenue</span>}
                     />
-                    <BarChart data={chartData}/>
+                    <BarChart data={chartData}
+                              scaleStep={period.mode === 'daily' || period.mode === 'date' ? 100 : period.mode === 'weekly' ? 500 : 1000}/>
                 </div>
                 <div className="card stock-chart-card">
                     <CardHeader title="Stock by Status" subtitle="Current inventory health"

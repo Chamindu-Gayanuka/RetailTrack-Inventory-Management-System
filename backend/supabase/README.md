@@ -6,7 +6,7 @@ Runs a full Supabase stack on your machine, so no cloud account is needed for de
 cd backend
 npx supabase start     # first run downloads the images
 npx supabase stop
-npx supabase db reset  # wipes the local database and re-applies schema + seed
+npm run db:seed  # from backend; wipes local DB, applies schema + seed, and uses ADMIN_* from .env
 ```
 
 `start` prints the API URL (normally `http://127.0.0.1:54321`), the Studio URL and the keys. Put the API URL and the

@@ -96,3 +96,62 @@ export default function RestockModal({open, onClose, product = null}) {
         </Modal>
     );
 }
+
+/** @param {{ open: boolean, onClose: () => void, product?: import('../types.js').Product | null | undefined }} props */
+export function StockAdjustmentModal({open, onClose, product = null}) {
+    const {products, adjustStock} = useStore();
+    const [productId, setProductId] = useState('');
+    const [change, setChange] = useState('');
+    const [reason, setReason] = useState('');
+    const [error, setError] = useState('');
+    useEffect(() => {
+        if (open) {
+            setProductId(product?.id || '');
+            setChange('');
+            setReason('');
+            setError('');
+        }
+    }, [open, product]);
+    const selected = useMemo(() => products.find((item) => item.id === productId), [productId, products]);
+    const submit = async (event) => {
+        event.preventDefault();
+        if (!selected) return setError('Select a product.');
+        if (!Number(change) || Number(change) === 0) return setError('Enter a non-zero adjustment.');
+        if (Number(selected.stock) + Number(change) < 0) return setError('Adjustment cannot make stock negative.');
+        if (reason.trim().length < 3) return setError('Give a short reason for the adjustment.');
+        if (await adjustStock(productId, Number(change), reason.trim())) onClose();
+    };
+    return <Modal open={open} onClose={onClose} title="Adjust stock"
+                  subtitle="Record a controlled stock correction with an audit reason."
+                  footer={<>
+                      <button type="button" className="button button-secondary" onClick={onClose}>Cancel</button>
+                      <button type="submit" form="adjust-stock-form" className="button button-primary">Save adjustment
+                      </button>
+                  </>}>
+        <form id="adjust-stock-form" className="form-stack" onSubmit={submit}>
+            <Field label="Product" required error={error && !selected ? error : ''}><PrettySelect value={productId}
+                                                                                                  onChange={(event) => {
+                                                                                                      setProductId(event.target.value);
+                                                                                                      setError('');
+                                                                                                  }}
+                                                                                                  disabled={Boolean(product)}>
+                <option value="">Select a product</option>
+                {products.filter((item) => item.active).map((item) => <option value={item.id}
+                                                                              key={item.id}>{item.name} · {item.sku}</option>)}
+            </PrettySelect></Field>
+            {selected && <div className="info-callout">Current stock: <strong>{selected.stock}</strong> · New
+                stock: <strong>{Number(selected.stock) + (Number(change) || 0)}</strong></div>}
+            <Field label="Change in units" required error={error && selected ? error : ''}><input type="number" step="1"
+                                                                                                  value={change}
+                                                                                                  onChange={(event) => {
+                                                                                                      setChange(event.target.value);
+                                                                                                      setError('');
+                                                                                                  }}
+                                                                                                  placeholder="e.g. -2 or 5"/></Field>
+            <Field label="Reason" required><textarea value={reason} onChange={(event) => {
+                setReason(event.target.value);
+                setError('');
+            }} maxLength="300" placeholder="Explain why the physical count differs." rows="3"/></Field>
+        </form>
+    </Modal>;
+}

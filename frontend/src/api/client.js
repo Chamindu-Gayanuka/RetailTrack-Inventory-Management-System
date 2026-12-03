@@ -131,8 +131,8 @@ export async function downloadFile(path, filename) {
 }
 
 export const api = {
-    /** @param {string} path @param {Record<string, string | number | undefined>} [query] */
-    get: (path, query) => request('GET', path, undefined, {query}),
+    /** @param {string} path @param {Record<string, string | number | undefined>} [query] @param {{ auth?: boolean }} [options] */
+    get: (path, query, options = {}) => request('GET', path, undefined, {...options, query}),
     /** @param {string} path @param {unknown} [body] @param {{ auth?: boolean }} [options] */
     post: (path, body, options) => request('POST', path, body ?? {}, options),
     /** @param {string} path @param {unknown} [body] */

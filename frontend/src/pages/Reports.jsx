@@ -1,4 +1,4 @@
-import {useMemo, useState} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import {
     ArrowDownRight,
     ArrowUpRight,
@@ -36,26 +36,76 @@ const saleCost = (sale, products, returns) => getNetSaleItems(sale, returns).red
 }, 0);
 
 export default function Reports() {
-    const {products, categories, sales, returns, notify, session, settings} = useStore();
+    const {products, categories, sales, returns, notify, session, settings, getReport} = useStore();
     const [period, setPeriod] = useState(() => createPeriodState('weekly'));
+    const [serverSales, setServerSales] = useState(null);
+    const [serverProfit, setServerProfit] = useState(null);
+    const [serverInventory, setServerInventory] = useState(null);
     const [tab, setTab] = useState(session.role === 'Inventory Staff' ? 'inventory' : 'sales');
     const periodRange = getPeriodRange(period);
+    useEffect(() => {
+        let cancelled = false;
+        const query = {
+            ...(periodRange.start ? {from: periodRange.start.toISOString()} : {}),
+            ...(periodRange.end ? {to: periodRange.end.toISOString()} : {}),
+            bucket: 'auto',
+            tz: 330,
+        };
+        Promise.all([
+            getReport('sales', query),
+            session.role === 'Administrator' ? getReport('profit', query) : Promise.resolve(null),
+            getReport('inventory', {}),
+        ]).then(([salesReport, profitReport, inventoryReport]) => {
+            if (!cancelled) {
+                setServerSales(salesReport);
+                setServerProfit(profitReport);
+                setServerInventory(inventoryReport);
+            }
+        }).catch(() => {
+            if (!cancelled) {
+                setServerSales(null);
+                setServerProfit(null);
+                setServerInventory(null);
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [getReport, session.role, periodRange.start?.getTime(), periodRange.end?.getTime()]);
 
     const completedSales = useMemo(() => sales.filter((sale) => sale.status === 'Completed' && isDateInPeriod(sale.createdAt, period)), [sales, period]);
-    const revenue = completedSales.reduce((sum, sale) => sum + getNetSaleTotal(sale, returns), 0);
-    const cogs = completedSales.reduce((sum, sale) => sum + saleCost(sale, products, returns), 0);
-    const grossProfit = revenue - cogs;
-    const profitMargin = revenue ? (grossProfit / revenue) * 100 : 0;
-    const unitsSold = completedSales.reduce((sum, sale) => sum + getNetSaleItems(sale, returns).reduce((itemSum, item) => itemSum + item.qty, 0), 0);
+    const revenue = serverSales?.totals?.revenue ?? completedSales.reduce((sum, sale) => sum + getNetSaleTotal(sale, returns), 0);
+    const cogs = serverProfit?.totals?.cogs ?? completedSales.reduce((sum, sale) => sum + saleCost(sale, products, returns), 0);
+    const grossProfit = serverProfit?.totals?.grossProfit ?? revenue - cogs;
+    const profitMargin = serverProfit?.totals?.marginPercent ?? (revenue ? (grossProfit / revenue) * 100 : 0);
+    const unitsSold = serverSales?.totals?.units ?? completedSales.reduce((sum, sale) => sum + getNetSaleItems(sale, returns).reduce((itemSum, item) => itemSum + item.qty, 0), 0);
 
-    const chartData = useMemo(() => buildPeriodBuckets(period, sales).map((bucket) => {
-        const matching = completedSales.filter((sale) => new Date(sale.createdAt) >= bucket.start && new Date(sale.createdAt) < bucket.end);
-        const value = matching.reduce((sum, sale) => sum + getNetSaleTotal(sale, returns), 0);
-        const cost = matching.reduce((sum, sale) => sum + saleCost(sale, products, returns), 0);
-        return {label: bucket.label, value, cost, profit: value - cost, orders: matching.length};
-    }), [completedSales, period, products, returns, sales]);
+    const chartData = useMemo(() => {
+        if (serverProfit?.series?.length || serverSales?.series?.length) return (serverProfit?.series || serverSales.series).map((item) => ({
+            label: item.bucket,
+            value: item.revenue,
+            cost: item.cost || 0,
+            profit: item.profit || 0,
+            orders: item.orders || 0
+        }));
+        return buildPeriodBuckets(period, sales).map((bucket) => {
+            const matching = completedSales.filter((sale) => new Date(sale.createdAt) >= bucket.start && new Date(sale.createdAt) < bucket.end);
+            const value = matching.reduce((sum, sale) => sum + getNetSaleTotal(sale, returns), 0);
+            const cost = matching.reduce((sum, sale) => sum + saleCost(sale, products, returns), 0);
+            return {label: bucket.label, value, cost, profit: value - cost, orders: matching.length};
+        });
+    }, [completedSales, period, products, returns, sales, serverProfit, serverSales]);
 
     const productPerformance = useMemo(() => {
+        const remote = serverProfit?.byProduct || serverSales?.topProducts;
+        if (remote?.length) return remote.map((item) => ({
+            ...item,
+            productId: item.productId,
+            units: item.units,
+            revenue: Number(item.revenue || 0),
+            cost: Number(item.cost || 0),
+            profit: Number(item.profit ?? (Number(item.revenue || 0) - Number(item.cost || 0)))
+        }));
         /** @type {Record<string, import('../types.js').SaleItem & { units: number, revenue: number, cost: number, profit: number }>} */
         const map = {};
         completedSales.forEach((sale) => getNetSaleItems(sale, returns).forEach((item) => {
@@ -67,7 +117,7 @@ export default function Reports() {
             map[item.productId].profit = map[item.productId].revenue - map[item.productId].cost;
         }));
         return Object.values(map).sort((a, b) => b.revenue - a.revenue);
-    }, [completedSales, products, returns]);
+    }, [completedSales, products, returns, serverProfit, serverSales]);
 
     const profitPerformance = useMemo(() => [...productPerformance].sort((a, b) => b.profit - a.profit), [productPerformance]);
     const categoryColors = ['#6574e8', '#2f9d8f', '#e5a43a', '#de6c75', '#3d9bc2'];
@@ -77,8 +127,8 @@ export default function Reports() {
         value: productPerformance.filter((item) => products.find((product) => product.id === item.productId)?.categoryId === category.id).reduce((sum, item) => sum + item.revenue, 0),
     })).filter((item) => item.value > 0);
 
-    const inventoryValue = products.reduce((sum, product) => sum + product.stock * product.cost, 0);
-    const retailValue = products.reduce((sum, product) => sum + product.stock * product.price, 0);
+    const inventoryValue = serverInventory?.totals?.costValue ?? products.reduce((sum, product) => sum + product.stock * product.cost, 0);
+    const retailValue = serverInventory?.totals?.retailValue ?? products.reduce((sum, product) => sum + product.stock * product.price, 0);
     const bestDay = [...chartData].sort((a, b) => b.value - a.value)[0];
     const topProduct = products.find((product) => product.id === productPerformance[0]?.productId);
 
@@ -190,7 +240,9 @@ export default function Reports() {
                                                       subtitle={`Completed sales · ${periodRange.label}`}
                                                       action={<span className="chart-legend"><i
                                                           style={{background: '#4b7bec'}}/>Revenue</span>}/><BarChart
-                        data={chartData}/></div>
+                        data={chartData}
+                        scaleStep={period.mode === 'daily' || period.mode === 'date' ? 100 : period.mode === 'weekly' ? 500 : 1000}/>
+                    </div>
                     <div className="card"><CardHeader title="Sales by Category"
                                                       subtitle="Revenue contribution by catalog group"/><DonutChart
                         data={categorySales.length ? categorySales : [{label: 'No sales', value: 1, color: '#dfe5ee'}]}
@@ -324,7 +376,9 @@ export default function Reports() {
                                                       action={<span className="chart-legend"><i
                                                           style={{background: grossProfit >= 0 ? '#2f9d8f' : '#de6c75'}}/>Gross result</span>}/><BarChart
                         data={chartData.map((item) => ({label: item.label, value: item.profit, orders: item.orders}))}
-                        color={grossProfit >= 0 ? '#2f9d8f' : '#de6c75'}/></div>
+                        color={grossProfit >= 0 ? '#2f9d8f' : '#de6c75'}
+                        scaleStep={period.mode === 'daily' || period.mode === 'date' ? 100 : period.mode === 'weekly' ? 500 : 1000}/>
+                    </div>
                     <div className="card profit-summary-card"><CardHeader title="Profit & Loss Summary"
                                                                           subtitle="How sales revenue becomes gross result"/>
                         <div className="profit-breakdown">
