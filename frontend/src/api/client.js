@@ -94,11 +94,11 @@ export async function request(method, path, body, options = {}) {
         const errors = json?.errors;
         const firstFieldError = errors ? Object.values(errors).flat()[0] : undefined;
         // "Validation failed." alone is not helpful; show what exactly was wrong when the server says so.
-        const generic = !json?.message || /^validation failed\.?$/i.test(json.message);
+        const generic = !json?.message || /^validation failed\.?$/i.test(json?.message || '');
         const message = generic && typeof firstFieldError === 'string' ? firstFieldError : (json?.message || `Request failed (${response.status}).`);
         throw new ApiError(message, response.status, errors);
     }
-    return json;
+    return json ?? {success: true, data: null};
 }
 
 /**
@@ -131,12 +131,24 @@ export async function downloadFile(path, filename) {
 }
 
 export const api = {
-    /** @param {string} path @param {Record<string, string | number | undefined>} [query] */
-    get: (path, query) => request('GET', path, undefined, {query}),
-    /** @param {string} path @param {unknown} [body] @param {{ auth?: boolean }} [options] */
+    /**
+     * @param {string} path API path
+     * @param {Record<string, string | number | undefined>} [query] query parameters
+     * @param {{ auth?: boolean }} [options] request options
+     */
+    get: (path, query, options = {}) => request('GET', path, undefined, {...options, query}),
+    /**
+     * @param {string} path API path
+     * @param {unknown} [body] request body
+     * @param {{ auth?: boolean }} [options] request options
+     */
     post: (path, body, options) => request('POST', path, body ?? {}, options),
-    /** @param {string} path @param {unknown} [body] */
-    patch: (path, body) => request('PATCH', path, body ?? {}),
+    /**
+     * @param {string} path API path
+     * @param {unknown} [body] request body
+     * @param {{ auth?: boolean }} [options] request options
+     */
+    patch: (path, body, options) => request('PATCH', path, body ?? {}, options),
     /** @param {string} path */
     delete: (path) => request('DELETE', path),
 };

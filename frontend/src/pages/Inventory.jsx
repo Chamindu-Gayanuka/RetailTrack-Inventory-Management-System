@@ -29,7 +29,7 @@ import {
     StatCard,
     StatusBadge
 } from '../components/UI.jsx';
-import RestockModal from '../components/RestockModal.jsx';
+import RestockModal, {StockAdjustmentModal} from '../components/RestockModal.jsx';
 import ProductImage, {ProductCell} from '../components/ProductImage.jsx';
 import useUrlPagination from '../utils/useUrlPagination.js';
 import PrettySelect from '../components/PrettySelect.jsx';
@@ -82,12 +82,28 @@ function PurchaseOrderModal({product, onClose}) {
 
 /** @param {{ navigate: (path: string) => void, section?: string }} props */
 export default function Inventory({navigate, section = 'current'}) {
-    const {products, categories, transactions, notify, settings} = useStore();
+    const {products, categories, transactions, notify, settings, getInventorySummary, getInventoryAlerts} = useStore();
+    const [serverSummary, setServerSummary] = useState(null);
+    const [serverAlerts, setServerAlerts] = useState([]);
+    useEffect(() => {
+        let cancelled = false;
+        Promise.all([getInventorySummary(), getInventoryAlerts()]).then(([summary, alerts]) => {
+            if (!cancelled) {
+                setServerSummary(summary);
+                setServerAlerts(alerts || []);
+            }
+        }).catch(() => { /* local data remains a safe visual fallback */
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [getInventoryAlerts, getInventorySummary]);
     const [tab, setTab] = useState(section);
     const [search, setSearch] = useState('');
     const [status, setStatus] = useState('all');
     const [severity, setSeverity] = useState('all');
     const [restockOpen, setRestockOpen] = useState(false);
+    const [adjustOpen, setAdjustOpen] = useState(false);
     const [restockProduct, setRestockProduct] = useState(/** @type {import('../types.js').Product | null} */ (null));
     const [purchaseProduct, setPurchaseProduct] = useState(/** @type {import('../types.js').Product | null} */ (null));
     const pageSize = 10;
@@ -105,10 +121,10 @@ export default function Inventory({navigate, section = 'current'}) {
     const activeProducts = products.filter((product) => product.active);
     const lowProducts = activeProducts.filter((product) => ['low', 'out'].includes(getStockStatus(product)));
     const stats = {
-        units: activeProducts.reduce((sum, product) => sum + product.stock, 0),
-        value: activeProducts.reduce((sum, product) => sum + product.stock * product.cost, 0),
-        low: lowProducts.filter((product) => product.stock > 0).length,
-        out: lowProducts.filter((product) => product.stock === 0).length,
+        units: serverSummary?.totalUnits ?? activeProducts.reduce((sum, product) => sum + product.stock, 0),
+        value: serverSummary?.stockValue ?? activeProducts.reduce((sum, product) => sum + product.stock * product.cost, 0),
+        low: serverSummary?.lowStockCount ?? lowProducts.filter((product) => product.stock > 0).length,
+        out: serverSummary?.outOfStockCount ?? lowProducts.filter((product) => product.stock === 0).length,
     };
 
     const filtered = useMemo(() => products.filter((product) => {
@@ -120,7 +136,19 @@ export default function Inventory({navigate, section = 'current'}) {
     const visible = filtered.slice((page - 1) * pageSize, page * pageSize);
     const categoryName = (/** @type {string} */ id) => categories.find((category) => category.id === id)?.name || '-';
 
-    const alerts = lowProducts.filter((product) => {
+    const serverAlertProducts = serverAlerts.map((alert) => ({
+        ...(products.find((product) => product.id === alert.id) || {}),
+        id: alert.id,
+        sku: alert.sku,
+        name: alert.name,
+        categoryId: alert.categoryId,
+        stock: alert.stock,
+        minStock: alert.minStock,
+        image: alert.image,
+        active: true,
+    }));
+    const alertProducts = serverAlerts.length ? serverAlertProducts : lowProducts;
+    const alerts = alertProducts.filter((product) => {
         const level = product.stock === 0 ? 'critical' : product.stock <= Math.max(2, product.minStock * 0.35) ? 'warning' : 'attention';
         return severity === 'all' || severity === level;
     }).sort((a, b) => a.stock / (a.minStock || 1) - b.stock / (b.minStock || 1));
@@ -154,6 +182,8 @@ export default function Inventory({navigate, section = 'current'}) {
                     <button className="button button-secondary" onClick={exportInventory}><Download size={16}/>CSV
                     </button>
                     <button className="button button-secondary" onClick={exportInventoryPdf}><Download size={16}/>PDF
+                    </button>
+                    <button className="button button-secondary" onClick={() => setAdjustOpen(true)}>Adjust Stock
                     </button>
                     <button className="button button-primary" onClick={() => openRestock()}><PackagePlus size={17}/>Add
                         Stock
@@ -333,6 +363,7 @@ export default function Inventory({navigate, section = 'current'}) {
             </section>}
 
             <RestockModal open={restockOpen} product={restockProduct} onClose={() => setRestockOpen(false)}/>
+            <StockAdjustmentModal open={adjustOpen} onClose={() => setAdjustOpen(false)}/>
             <PurchaseOrderModal product={purchaseProduct} onClose={() => setPurchaseProduct(null)}/>
         </div>
     );

@@ -4,7 +4,8 @@ import {useStore} from '../store-context.js';
 
 /** @param {{ onLogin: (account: import('../types.js').AuthAccount, remember: boolean) => void, navigate: (path: string) => void }} props */
 export default function Login({onLogin, navigate}) {
-    const {settings, authenticate} = useStore();
+    const {publicSettings, authenticate} = useStore();
+    const settings = publicSettings;
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [remember, setRemember] = useState(true);

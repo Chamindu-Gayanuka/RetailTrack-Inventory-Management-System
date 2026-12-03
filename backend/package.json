@@ -25,6 +25,10 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
+    "db:seed": "node scripts/db-seed.js",
+    "db:seed:sql": "node scripts/db-seed.js --sql",
+    "db:reset": "node scripts/db-reset.js",
+    "db:reset:sql": "node scripts/db-reset.js --sql",
     "test": "node --test tests"
   },
   "dependencies": {

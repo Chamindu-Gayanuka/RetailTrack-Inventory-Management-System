@@ -303,14 +303,32 @@ const blankProduct = {
 
 /** @param {{ navigate: (path: string) => void, productId?: string }} props */
 export function ProductForm({navigate, productId}) {
-    const {products, categories, addProduct, updateProduct, addCategory} = useStore();
+    const {products, categories, addProduct, updateProduct, addCategory, getNextSku} = useStore();
     const existing = products.find((product) => product.id === productId);
     const [form, setForm] = useState(() => /** @type {ProductFormState} */ (existing ? {...existing} : blankProduct));
     const [errors, setErrors] = useState(/** @type {ProductFormErrors} */ ({}));
     const [autoSku, setAutoSku] = useState(!existing);
     const [newCategoryName, setNewCategoryName] = useState('');
-    const generatedSku = useMemo(() => generateProductSku(products, categories, form.categoryId, productId), [products, categories, form.categoryId, productId]);
+    const [serverSku, setServerSku] = useState('');
+    const localSku = useMemo(() => generateProductSku(products, categories, form.categoryId, productId), [products, categories, form.categoryId, productId]);
+    const generatedSku = serverSku || localSku;
     const skuToSave = autoSku ? generatedSku : form.sku.trim().toUpperCase();
+
+    useEffect(() => {
+        let cancelled = false;
+        if (!existing && autoSku && form.categoryId && form.categoryId !== '__other') {
+            getNextSku(form.categoryId).then((sku) => {
+                if (!cancelled) setServerSku(sku);
+            }).catch(() => {
+                if (!cancelled) setServerSku('');
+            });
+        } else {
+            setServerSku('');
+        }
+        return () => {
+            cancelled = true;
+        };
+    }, [autoSku, existing, form.categoryId, getNextSku]);
     const set = (/** @type {keyof ProductFormState} */ key, /** @type {string | number | boolean} */ value) => {
         setForm((current) => /** @type {ProductFormState} */ ({...current, [key]: value}));
         setErrors((current) => ({...current, [key]: ''}));

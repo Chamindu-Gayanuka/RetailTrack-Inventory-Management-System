@@ -15,6 +15,7 @@ import {
     Save,
     ShieldCheck,
     Store,
+    Trash2,
     Upload,
     UserRound,
 } from 'lucide-react';
@@ -244,9 +245,12 @@ export default function Settings() {
                             <div><strong>{importCandidate.summary.products ?? 0}</strong><span>Products</span></div>
                             <div><strong>{importCandidate.summary.sales ?? 0}</strong><span>Sales</span></div>
                             <div><strong>{importCandidate.summary.usersToAdd ?? 0}</strong><span>New users</span></div>
-                            <div><strong>{importCandidate.summary.inventoryTransactions ?? 0}</strong><span>Movements</span></div>
+                            <div>
+                                <strong>{importCandidate.summary.inventoryTransactions ?? 0}</strong><span>Movements</span>
+                            </div>
                         </div>
-                        <div className="info-callout">Passwords are never included in a backup. Existing user accounts and
+                        <div className="info-callout">Passwords are never included in a backup. Existing user accounts
+                            and
                             their passwords stay unchanged.
                         </div>
                     </div>}
@@ -324,6 +328,8 @@ export function Profile() {
     const [currentPassword, setCurrentPassword] = useState('');
     const emailChanged = form.email.trim().toLowerCase() !== (session.email || '').toLowerCase();
     const [passwordOpen, setPasswordOpen] = useState(false);
+    const [avatarUploading, setAvatarUploading] = useState(false);
+    const [avatarProgress, setAvatarProgress] = useState(0);
     const fileRef = useRef(/** @type {HTMLInputElement | null} */ (null));
     useEffect(() => setForm(account), [session.userId, session.name, session.email, session.avatar, profile]);
     const permissions = rolePermissions[session.role] || [];
@@ -335,10 +341,29 @@ export function Profile() {
             return;
         }
         const reader = new FileReader();
-        reader.onload = () => {
+        setAvatarUploading(true);
+        setAvatarProgress(5);
+        reader.onprogress = (progressEvent) => {
+            if (progressEvent.lengthComputable) setAvatarProgress(Math.max(5, Math.round((progressEvent.loaded / progressEvent.total) * 65)));
+        };
+        reader.onload = async () => {
             const avatar = /** @type {string} */ (reader.result);
             setForm((current) => ({...current, avatar}));
-            updateProfile({avatar});
+            setAvatarProgress(75);
+            try {
+                await updateProfile({avatar});
+                setAvatarProgress(100);
+            } finally {
+                window.setTimeout(() => {
+                    setAvatarUploading(false);
+                    setAvatarProgress(0);
+                }, 350);
+            }
+        };
+        reader.onerror = () => {
+            setAvatarUploading(false);
+            setAvatarProgress(0);
+            notify('The profile image could not be read.', 'error');
         };
         reader.readAsDataURL(file);
     };
@@ -348,10 +373,43 @@ export function Profile() {
                         title="My Profile"
                         description="Manage your personal details and review your assigned system access."/>
             <section className="profile-hero card">
-                <div className="profile-photo-wrap"><Avatar name={form.name} src={form.avatar} size="profile"/>
-                    <button onClick={() => fileRef.current?.click()} aria-label="Change profile photo"><Camera
-                        size={16}/></button>
-                    <input ref={fileRef} type="file" accept="image/*" onChange={changePhoto} hidden/></div>
+                <div className={`profile-photo-wrap ${form.avatar ? 'has-photo' : ''}`}>
+                    <Avatar name={form.name} src={form.avatar} size="profile"/>
+                    <div className="profile-photo-actions">
+                        <button type="button" className="profile-photo-change" onClick={() => fileRef.current?.click()}
+                                disabled={avatarUploading}
+                                aria-label={avatarUploading ? 'Uploading profile photo' : 'Change profile photo'}
+                                title="Change profile photo">
+                            <Camera size={18}/>
+                        </button>
+                        {form.avatar && <button type="button"
+                                                className="profile-photo-delete button button-danger-outline button-small"
+                                                onClick={async () => {
+                                                    setAvatarUploading(true);
+                                                    setAvatarProgress(60);
+                                                    try {
+                                                        await updateProfile({avatar: null});
+                                                        setForm((current) => ({...current, avatar: null}));
+                                                        setAvatarProgress(100);
+                                                    } finally {
+                                                        window.setTimeout(() => {
+                                                            setAvatarUploading(false);
+                                                            setAvatarProgress(0);
+                                                        }, 350);
+                                                    }
+                                                }} disabled={avatarUploading}
+                                                aria-label={avatarUploading ? 'Removing profile photo' : 'Delete profile photo'}
+                                                title="Delete profile photo"><Trash2 size={18}/></button>}
+                    </div>
+                    {avatarUploading && <div className="profile-upload-progress" role="status" aria-live="polite">
+                        <div className="profile-upload-progress-label">
+                            <span>{form.avatar ? 'Saving profile image' : 'Removing profile image'}</span><strong>{avatarProgress}%</strong>
+                        </div>
+                        <div className="profile-upload-progress-track"><span style={{width: `${avatarProgress}%`}}/>
+                        </div>
+                    </div>}
+                    <input ref={fileRef} type="file" accept="image/*" onChange={changePhoto} hidden/>
+                </div>
                 <div className="profile-hero-copy"><h2>{form.name}</h2>
                     <div><span className="admin-badge">{session.role.toUpperCase()}</span><span><Mail
                         size={15}/>{form.email}</span></div>
@@ -367,7 +425,9 @@ export function Profile() {
                     return;
                 }
                 Promise.resolve(updateProfile({...form, currentPassword: emailChanged ? currentPassword : undefined}))
-                    .then((saved) => { if (saved) setCurrentPassword(''); });
+                    .then((saved) => {
+                        if (saved) setCurrentPassword('');
+                    });
             }}>
                 <div className="profile-form-grid">
                     <section className="form-section">
@@ -383,7 +443,8 @@ export function Profile() {
                         onChange={(event) => setForm({...form, email: event.target.value})}/></Field>{emailChanged &&
                         <Field label="Current Password" hint="Required to change the email address on your account.">
                             <input aria-label="Current Password" type="password" autoComplete="current-password"
-                                   value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)}/>
+                                   value={currentPassword}
+                                   onChange={(event) => setCurrentPassword(event.target.value)}/>
                         </Field>}<Field
                         label="Phone Number"><input aria-label="Phone Number" value={form.phone}
                                                     onChange={(event) => setForm({
@@ -411,7 +472,10 @@ export function Profile() {
                 <div className="form-card-footer"><span className="autosave-note"><ShieldCheck size={16}/>Changes are saved to the local data store</span>
                     <div>
                         <button type="button" className="button button-secondary"
-                                onClick={() => { setForm(account); setCurrentPassword(''); }}>Cancel
+                                onClick={() => {
+                                    setForm(account);
+                                    setCurrentPassword('');
+                                }}>Cancel
                         </button>
                         <button type="submit" className="button button-primary">Save Changes</button>
                     </div>
