@@ -318,7 +318,7 @@ JWT_SECRET=replace_this_with_at_least_32_random_characters
 JWT_EXPIRES_IN=8h
 BCRYPT_SALT_ROUNDS=12
 
-ADMIN_NAME=Demo Administrator
+ADMIN_NAME='Demo Administrator'
 ADMIN_EMAIL=admin.demo@example.com
 ADMIN_PASSWORD=DemoAdmin123!
 ```

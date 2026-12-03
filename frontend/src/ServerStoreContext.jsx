@@ -23,7 +23,12 @@ import {
 
 /** @typedef {import('./types.js').ToastMessage} ToastMessage */
 
-/** @param {any} user @param {boolean} remember @returns {Session} */
+/**
+ * Converts the API user record into the client session shape.
+ * @param {any} user authenticated API user
+ * @param {boolean} remember whether the token should persist across browser restarts
+ * @returns {Session} client session
+ */
 function toSession(user, remember) {
     return {
         userId: user.id,
@@ -151,7 +156,14 @@ export function StoreProvider({children}) {
                         rawMe = (await api.get('/auth/me')).data;
                         break;
                     } catch (error) {
-                        if ((error instanceof ApiError && error.status === 401) || attempt >= 2) throw error;
+                        if (error instanceof ApiError && error.status === 401) {
+                            setToken(null);
+                            return;
+                        }
+                        if (attempt >= 2) {
+                            notify('Cannot reach the server right now. Reload the page to try again.', 'error');
+                            return;
+                        }
                         await new Promise((resolve) => window.setTimeout(resolve, 700 * (attempt + 1)));
                     }
                 }
