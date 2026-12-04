@@ -1,0 +1,11 @@
+*                         @Chamindu-Gayanuka @sandunMadhushan
+/.github/                 @Chamindu-Gayanuka
+/backend/package.json     @Chamindu-Gayanuka
+/frontend/package.json    @Chamindu-Gayanuka
+*.config.js               @Chamindu-Gayanuka
+*.config.ts               @Chamindu-Gayanuka
+*.config.cjs              @Chamindu-Gayanuka
+*.config.mjs              @Chamindu-Gayanuka
+init                      @Chamindu-Gayanuka
+**/init                   @Chamindu-Gayanuka
+SECURITY.md               @Chamindu-Gayanuka
