@@ -147,7 +147,7 @@ export default function Inventory({navigate, section = 'current'}) {
         image: alert.image,
         active: true,
     }));
-    const alertProducts = serverAlerts.length ? serverAlertProducts : lowProducts;
+    const alertProducts = settings.lowStockAlerts ? (serverAlerts.length ? serverAlertProducts : lowProducts) : [];
     const alerts = alertProducts.filter((product) => {
         const level = product.stock === 0 ? 'critical' : product.stock <= Math.max(2, product.minStock * 0.35) ? 'warning' : 'attention';
         return severity === 'all' || severity === level;

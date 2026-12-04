@@ -122,9 +122,9 @@ const emailShell = ({preheader, eyebrow, title, name, body, code, note}) => {
 function sendOtp({to, name, code, purpose}) {
     const copy = PURPOSE_COPY[purpose];
     const minutes = config.otp.expiryMinutes;
-    const text = `RetailTrack — ${copy.title}\n\nHello ${name},\n\n${copy.intro}\n\nYour code: ${code}\n\nThis code expires in ${minutes} minutes. If you did not request this message, you can ignore it.`;
+    const text = `RetailTrack - ${copy.title}\n\nHello ${name},\n\n${copy.intro}\n\nYour code: ${code}\n\nThis code expires in ${minutes} minutes. If you did not request this message, you can ignore it.`;
     const html = emailShell({
-        preheader: `${copy.title} — your code expires in ${minutes} minutes.`,
+        preheader: `${copy.title} - your code expires in ${minutes} minutes.`,
         eyebrow: copy.eyebrow,
         title: copy.title,
         name,
@@ -137,7 +137,7 @@ function sendOtp({to, name, code, purpose}) {
 
 function sendCriticalStockAlert({to, product, storeName = 'RetailTrack'}) {
     const subject = `Critical stock alert: ${product.name}`;
-    const text = `${storeName} — critical stock alert\n\n${product.name} (${product.sku}) is at ${product.stock} units.\nMinimum stock: ${product.minStock} units.\n\nReview inventory and create a purchase order if required.`;
+    const text = `${storeName} - critical stock alert\n\n${product.name} (${product.sku}) is at ${product.stock} units.\nMinimum stock: ${product.minStock} units.\n\nReview inventory and create a purchase order if required.`;
     const html = emailShell({
         preheader: `${product.name} needs immediate stock attention.`,
         eyebrow: 'CRITICAL STOCK ALERT',
@@ -151,7 +151,7 @@ function sendCriticalStockAlert({to, product, storeName = 'RetailTrack'}) {
 }
 
 function sendWelcome({to, name, temporaryPassword}) {
-    const text = `RetailTrack — your account is ready\n\nHello ${name},\n\nAn account was created for you on RetailTrack.\nEmail: ${to}\nTemporary password: ${temporaryPassword}\n\nSign in and change your password from Settings.`;
+    const text = `RetailTrack - your account is ready\n\nHello ${name},\n\nAn account was created for you on RetailTrack.\nEmail: ${to}\nTemporary password: ${temporaryPassword}\n\nSign in and change your password from Settings.`;
     const html = emailShell({
         preheader: 'Your RetailTrack account is ready.',
         eyebrow: 'WELCOME TO RETAILTRACK',

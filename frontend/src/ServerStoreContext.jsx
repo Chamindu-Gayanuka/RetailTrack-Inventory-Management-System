@@ -36,6 +36,8 @@ function toSession(user, remember) {
         email: user.email,
         role: user.role,
         avatar: user.avatar || null,
+        mustChangePassword: user.mustChangePassword === true,
+        emailVerified: user.emailVerified === true,
         remember
     };
 }
@@ -177,6 +179,7 @@ export function StoreProvider({children}) {
                     }
                 })();
                 setSession(toSession(me, remember));
+                if (me.mustChangePassword) return;
                 await loadData(me.role, rawMe);
             } catch (error) {
                 if (error instanceof ApiError && error.status === 401) setToken(null);
@@ -224,6 +227,7 @@ export function StoreProvider({children}) {
     const login = useCallback(async (/** @type {any} */ account, /** @type {boolean} */ remember = true) => {
         setToken(account.token || getToken(), remember);
         setSession(toSession(account.user, remember));
+        if (account.user.mustChangePassword) return;
         await loadData(account.user.role);
         // Non-admins see themselves in the user list (the profile page reads the phone number from it).
         if (account.user.role !== 'Administrator') setUsers([account.user]);
@@ -233,6 +237,10 @@ export function StoreProvider({children}) {
         try {
             const json = await api.post('/auth/change-password', {currentPassword, newPassword});
             if (json.data?.token) setToken(json.data.token, sessionRef.current?.remember !== false);
+            if (json.data?.user) {
+                const updated = adaptUser(json.data.user);
+                setSession((current) => current ? {...current, ...toSession(updated, current.remember)} : current);
+            }
             return {ok: true, message: ''};
         } catch (error) {
             return {ok: false, message: messageOf(error)};
@@ -360,7 +368,11 @@ export function StoreProvider({children}) {
         });
         const sale = adaptSale(json.data);
         await reload(['products', 'sales', 'transactions']);
-        notify(sale.status === 'Completed' ? `${sale.id} completed · stock updated automatically.` : `${sale.id} saved as a pending order.`, sale.status === 'Completed' ? 'success' : 'info');
+        if (sale.status === 'Completed' && settings.saleNotifications === false) {
+            notify(`${sale.id} completed and stock was updated.`, 'success');
+        } else {
+            notify(sale.status === 'Completed' ? `${sale.id} completed · stock updated automatically.` : `${sale.id} saved as a pending order.`, sale.status === 'Completed' ? 'success' : 'info');
+        }
         return sale;
     }, null), [attempt, notify, reload]);
 
@@ -422,9 +434,22 @@ export function StoreProvider({children}) {
             role: toRoleCode(data.role)
         });
         await reload(['users']);
-        notify(`User account for ${data.email} was created. A temporary password was emailed.`);
-        return adaptUser(json.data.user || json.data);
+        const createdUser = json.data.user || json.data;
+        if (json.data.temporaryPassword) {
+            notify(`SMTP is unavailable. Temporary password for ${data.email}: ${json.data.temporaryPassword}`, 'info', 'User created - share securely');
+        } else {
+            notify(`User account for ${data.email} was created. A temporary password was emailed.`);
+        }
+        return adaptUser(createdUser);
     }, null), [attempt, notify, reload]);
+
+    const deleteUser = useCallback((/** @type {string} */ id) => attempt(async () => {
+        if (id === sessionRef.current?.userId) throw new Error('You cannot delete your own account.');
+        await api.delete(`/users/${id}`);
+        await reload(['users']);
+        notify('User account deleted.', 'info');
+        return true;
+    }, false), [attempt, notify, reload]);
 
     const toggleUser = useCallback(async (/** @type {string} */ id) => {
         const target = users.find((user) => user.id === id);
@@ -453,10 +478,15 @@ export function StoreProvider({children}) {
         return true;
     }, false), [attempt, notify]);
 
-    const markEmailVerified = useCallback(() => {
+    const markEmailVerified = useCallback((/** @type {any} */ verifiedUser = null) => {
         const current = sessionRef.current;
         if (!current) return;
         setUsers((list) => list.map((user) => user.id === current.userId ? {...user, emailVerified: true} : user));
+        setSession((sessionValue) => sessionValue ? {...sessionValue, emailVerified: true} : sessionValue);
+        if (verifiedUser) setUsers((list) => list.map((user) => user.id === current.userId ? {
+            ...user, ...adaptUser(verifiedUser),
+            emailVerified: true
+        } : user));
         notify('Your email address has been verified.');
     }, [notify]);
 
@@ -516,20 +546,57 @@ export function StoreProvider({children}) {
     }, [session, users]);
 
     const value = useMemo(() => /** @type {import('./types.js').StoreValue} */ (/** @type {unknown} */ ({
-        products, categories, sales, returns, purchaseOrders, transactions, users, profile, settings, publicSettings,
+        products,
+        categories,
+        sales,
+        returns,
+        purchaseOrders,
+        transactions,
+        users,
+        profile,
+        settings,
+        publicSettings,
         session: /** @type {Session} */ (session),
-        toasts, dismissToast, notify, login, logout, authenticate,
-        changePassword, addProduct, updateProduct, deleteProduct, toggleProduct, restock, adjustStock, getNextSku,
-        getDashboard, getReport, getInventorySummary, getInventoryAlerts, createSale, completeSale,
-        cancelSale, createReturn, createPurchaseOrder, addCategory, updateCategory, deleteCategory, addUser, toggleUser,
-        updateProfile, markEmailVerified, updateSettings, importBackup,
+        toasts,
+        dismissToast,
+        notify,
+        login,
+        logout,
+        authenticate,
+        changePassword,
+        addProduct,
+        updateProduct,
+        deleteProduct,
+        toggleProduct,
+        restock,
+        adjustStock,
+        getNextSku,
+        getDashboard,
+        getReport,
+        getInventorySummary,
+        getInventoryAlerts,
+        createSale,
+        completeSale,
+        cancelSale,
+        createReturn,
+        createPurchaseOrder,
+        addCategory,
+        updateCategory,
+        deleteCategory,
+        addUser,
+        deleteUser,
+        toggleUser,
+        updateProfile,
+        markEmailVerified,
+        updateSettings,
+        importBackup,
         ready,
     })), [
         products, categories, sales, returns, purchaseOrders, transactions, users, profile, settings, publicSettings, session, toasts, ready,
         dismissToast, notify, login, logout, authenticate, changePassword,
         addProduct, updateProduct, deleteProduct, toggleProduct, restock, adjustStock, getNextSku, getDashboard, getReport,
         getInventorySummary, getInventoryAlerts, createSale, completeSale, cancelSale, createReturn,
-        createPurchaseOrder, addCategory, updateCategory, deleteCategory, addUser, toggleUser, updateProfile,
+        createPurchaseOrder, addCategory, updateCategory, deleteCategory, addUser, deleteUser, toggleUser, updateProfile,
         markEmailVerified, updateSettings, importBackup, adjustStock, getNextSku, getDashboard, getReport,
         getInventorySummary, getInventoryAlerts,
     ]);

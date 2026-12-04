@@ -34,6 +34,7 @@ exports.create = asyncHandler(async (req, res) => {
         phone: phone ?? null,
         role,
         password_hash: await hashPassword(temporaryPassword),
+        must_change_password: true,
     });
 
     const delivered = await email.sendWelcome({to: address, name, temporaryPassword});
@@ -60,6 +61,19 @@ exports.update = asyncHandler(async (req, res) => {
         ...(patch.role !== undefined && {role: patch.role}),
     });
     ok(res, users.toPublic(row), 'User updated.');
+});
+
+exports.remove = asyncHandler(async (req, res) => {
+    const {id} = req.valid.params;
+    if (id === req.user.id) throw ApiError.badRequest('You cannot delete your own account.');
+    const target = await users.findById(id);
+    if (!target) throw ApiError.notFound('User not found.');
+    if (target.role === 'ADMIN' && target.is_active && (await users.countActiveAdmins()) <= 1) {
+        throw ApiError.badRequest('At least one active administrator is required.');
+    }
+    const deleted = await users.remove(id);
+    await images.discard(deleted.avatar_public_id);
+    ok(res, undefined, 'User deleted.');
 });
 
 exports.setStatus = asyncHandler(async (req, res) => {

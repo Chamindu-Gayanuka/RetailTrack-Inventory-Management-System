@@ -1,5 +1,15 @@
 import {useEffect, useState} from 'react';
-import {Check, KeyRound, Mail, Power, ShieldCheck, UserCheck, UserPlus, Users as UsersIcon,} from 'lucide-react';
+import {
+    Check,
+    KeyRound,
+    Mail,
+    Power,
+    ShieldCheck,
+    Trash2,
+    UserCheck,
+    UserPlus,
+    Users as UsersIcon,
+} from 'lucide-react';
 import {useStore} from '../store-context.js';
 import {relativeTime} from '../data.js';
 import {Avatar, Field, Modal, PageHeader, StatCard, StatusBadge} from '../components/UI.jsx';
@@ -82,7 +92,7 @@ function AddUserModal({open, onClose}) {
 }
 
 export default function Users() {
-    const {users, toggleUser, session} = useStore();
+    const {users, toggleUser, deleteUser, session} = useStore();
     const [addOpen, setAddOpen] = useState(false);
     return (
         <div>
@@ -146,6 +156,13 @@ export default function Users() {
                                     className={`button button-small ${user.active ? 'button-secondary' : 'button-primary'}`}
                                     onClick={() => toggleUser(user.id)} disabled={user.id === session.userId}><Power
                                     size={14}/>{user.active ? 'Deactivate' : 'Activate'}</button>
+                                <button className="button button-small button-danger-outline"
+                                        onClick={async () => {
+                                            if (user.id === session.userId) return;
+                                            if (window.confirm(`Delete ${user.name}'s account? This cannot be undone.`)) await deleteUser(user.id);
+                                        }} disabled={user.id === session.userId} title="Delete user">
+                                    <Trash2 size={14}/>Delete
+                                </button>
                             </td>
                         </tr>)}
                         </tbody>

@@ -140,6 +140,8 @@ export interface Session {
     email: string;
     role: Role;
     avatar?: string | null;
+    mustChangePassword?: boolean;
+    emailVerified?: boolean;
     remember: boolean;
 }
 
