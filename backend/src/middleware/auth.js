@@ -24,6 +24,9 @@ const authenticate = asyncHandler(async (req, res, next) => {
     if (user.must_change_password && !['/me', '/change-password'].includes(req.path)) {
         throw ApiError.forbidden('You must change your temporary password before using RetailTrack.');
     }
+    if (!user.email_verified && !['/me', '/change-password', '/email-verification/send', '/email-verification/confirm'].includes(req.path)) {
+        throw ApiError.forbidden('Verify your email address before using this feature.');
+    }
 
     req.user = user;
     next();

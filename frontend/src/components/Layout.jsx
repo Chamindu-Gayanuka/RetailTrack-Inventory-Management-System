@@ -10,6 +10,7 @@ import {
     Layers,
     LayoutDashboard,
     LogOut,
+    Mail,
     Menu,
     Moon,
     Package,
@@ -472,6 +473,15 @@ function Topbar({navigate, onSignOut, onMenu}) {
 }
 
 /** @param {{ navigate: Navigate }} props */
+function EmailVerificationBanner({navigate}) {
+    const {session} = useStore();
+    if (!session || session.emailVerified) return null;
+    return <div className="email-verification-banner" role="status">
+        <Mail size={17}/><span><strong>Verify your email address</strong> to unlock RetailTrack features.</span>
+        <button type="button" onClick={() => navigate('profile')}>Verify now</button>
+    </div>;
+}
+
 function Footer({navigate}) {
     const {session, settings} = useStore();
     const links = [
@@ -519,6 +529,7 @@ export default function Layout({children, route, navigate, onSignOut}) {
                      collapsed={collapsed} onToggle={() => setCollapsed((current) => !current)}/>
             <div className="app-main">
                 <Topbar navigate={navigate} onSignOut={onSignOut} onMenu={() => setMobileOpen(true)}/>
+                <EmailVerificationBanner navigate={navigate}/>
                 <main className="page-content">{children}</main>
                 <Footer navigate={navigate}/>
             </div>

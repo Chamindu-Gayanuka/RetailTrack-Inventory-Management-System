@@ -94,6 +94,7 @@ function AddUserModal({open, onClose}) {
 export default function Users() {
     const {users, toggleUser, deleteUser, session} = useStore();
     const [addOpen, setAddOpen] = useState(false);
+    const [deleteTarget, setDeleteTarget] = useState(/** @type {import('../types.js').UserAccount | null} */ (null));
     return (
         <div>
             <PageHeader title="Users & Access"
@@ -159,7 +160,7 @@ export default function Users() {
                                 <button className="button button-small button-danger-outline"
                                         onClick={async () => {
                                             if (user.id === session.userId) return;
-                                            if (window.confirm(`Delete ${user.name}'s account? This cannot be undone.`)) await deleteUser(user.id);
+                                            setDeleteTarget(user);
                                         }} disabled={user.id === session.userId} title="Delete user">
                                     <Trash2 size={14}/>Delete
                                 </button>
@@ -185,6 +186,18 @@ export default function Users() {
                     </article>)}
                 </div>
             </section>
+            <Modal open={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} title="Delete user account"
+                   subtitle="This action cannot be undone." footer={<>
+                <button className="button button-secondary" onClick={() => setDeleteTarget(null)}>Cancel</button>
+                <button className="button button-danger" onClick={async () => {
+                    if (deleteTarget && await deleteUser(deleteTarget.id)) setDeleteTarget(null);
+                }}><Trash2 size={15}/>Delete user
+                </button>
+            </>}>
+                <p>Delete <strong>{deleteTarget?.name}</strong> and remove their account permanently?</p>
+                <p className="muted">Users with sales, returns, stock movements, or purchase orders cannot be deleted;
+                    deactivate those accounts instead.</p>
+            </Modal>
             <AddUserModal open={addOpen} onClose={() => setAddOpen(false)}/>
         </div>
     );

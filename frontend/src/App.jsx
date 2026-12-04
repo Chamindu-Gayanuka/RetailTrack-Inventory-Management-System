@@ -96,6 +96,10 @@ export default function App() {
         if (sameRoute) window.scrollTo({top: 0, behavior: 'smooth'});
     }, []);
 
+    useEffect(() => {
+        if (session && !session.emailVerified && route !== 'profile') navigate('profile', {replace: true});
+    }, [session, route, navigate]);
+
     const signIn = (/** @type {import('./types.js').AuthAccount} */ account, /** @type {boolean} */ remember) => {
         login(account, remember);
         navigate('dashboard');
