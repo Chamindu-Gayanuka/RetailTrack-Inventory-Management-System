@@ -7,12 +7,18 @@
 
 insert into users (full_name, email, phone, password_hash, role, email_verified, is_active)
 values ('Chathuranga Sampath', 'chathuranga@demo.dev', null,
-        '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'INVENTORY_STAFF', true, true),
+        '$2a$10$vx6htugaV4KRG2ucXc8iHOo/Ch4FRfM7aa6Tpc79j9ecPo9U6APsu', 'INVENTORY_STAFF', true, true),
        ('Dilwan Thennakon', 'dilwan@local.dev', null,
-        '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'CASHIER', true, true),
+        '$2a$10$vx6htugaV4KRG2ucXc8iHOo/Ch4FRfM7aa6Tpc79j9ecPo9U6APsu', 'CASHIER', true, true),
        ('Sandun Madushan', 'sandu@local.dev', null,
-        '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'CASHIER', true, true)
-on conflict (email) do nothing;
+        '$2a$10$vx6htugaV4KRG2ucXc8iHOo/Ch4FRfM7aa6Tpc79j9ecPo9U6APsu', 'CASHIER', true, true)
+on conflict (email) do update set full_name            = excluded.full_name,
+                                  phone                = excluded.phone,
+                                  password_hash        = excluded.password_hash,
+                                  role                 = excluded.role,
+                                  email_verified       = excluded.email_verified,
+                                  is_active            = excluded.is_active,
+                                  must_change_password = false;
 
 insert into categories (name, description, color)
 values ('Plastic Items', 'Buckets, chairs, storage and everyday plastic goods.', '#6574e8'),
