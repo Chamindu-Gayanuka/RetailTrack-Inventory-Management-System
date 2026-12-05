@@ -4,9 +4,9 @@ Maps each requirement of *RetailTrack Inventory Management System SRS - Group 17
 it. The SRS has no requirement numbers, so the IDs below (AUTH-1, PRD-1, ...) are assigned here, in the order the SRS
 lists them, for reference only.
 
-Test files are in [`../tests/`](../tests/). "DB" means [`../database/schema.sql`](../database/schema.sql). "Verified in
-Postgres" means the SQL was run in a real PostgreSQL engine during development; `npm test` itself uses an in-memory fake
-database.
+The test command is configured as `npm test` and expects test files under `backend/tests/`; that directory is not
+included in this checkout. "DB" means [`../database/schema.sql`](../database/schema.sql). "Verified in Postgres" means
+the SQL was run in a real PostgreSQL engine during development.
 
 ## Functional requirements
 
