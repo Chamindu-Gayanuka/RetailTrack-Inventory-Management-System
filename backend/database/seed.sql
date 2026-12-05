@@ -1,19 +1,16 @@
--- Seed data for local/demo environments (4 users, categories + 31 products).
+-- Seed data for local/demo environments (3 non-admin users, categories + 31 products).
 -- Safe to re-run: existing rows are left untouched.
--- The temporary admin row is replaced by backend/scripts/db-seed.js using ADMIN_NAME,
--- ADMIN_EMAIL, and ADMIN_PASSWORD from backend/.env after the local reset completes.
+-- The administrator is created separately from ADMIN_NAME, ADMIN_EMAIL, and ADMIN_PASSWORD
+-- in backend/.env by the application bootstrap or the generated seed workflow.
 -- The remaining seeded users use the development password: password.
 -- This file is for development/testing only; never use these credentials in production.
 
--- Temporary admin identity used so the later demo-data section has a stable foreign key.
 insert into users (full_name, email, phone, password_hash, role, email_verified, is_active)
-values ('Chamindu Gayanuka', 'chamindu.gayanuka.demo@example.com', null,
-        '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'ADMIN', true, true),
-       ('Chathuranga Sampath', 'chathuranga.sampath.demo@example.com', null,
+values ('Chathuranga Sampath', 'chathuranga@demo.dev', null,
         '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'INVENTORY_STAFF', true, true),
-       ('Dilwan Thennakon', 'dilwan.thennakon.demo@example.com', null,
+       ('Dilwan Thennakon', 'dilwan@local.dev', null,
         '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'CASHIER', true, true),
-       ('Sandun Madushan', 'sandun.madushan.demo@example.com', null,
+       ('Sandun Madushan', 'sandu@local.dev', null,
         '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'CASHIER', true, true)
 on conflict (email) do nothing;
 
@@ -82,7 +79,6 @@ on conflict (sku) do nothing;
 do
 $$
     declare
-        v_admin      uuid;
         v_inventory  uuid;
         v_dilwan     uuid;
         v_sandun     uuid;
@@ -96,16 +92,15 @@ $$
         v_return_one uuid;
         v_now        timestamptz := now();
     begin
-        select id into v_admin from users where email = 'chamindu.gayanuka.demo@example.com';
-        select id into v_inventory from users where email = 'chathuranga.sampath.demo@example.com';
-        select id into v_dilwan from users where email = 'dilwan.thennakon.demo@example.com';
-        select id into v_sandun from users where email = 'sandun.madushan.demo@example.com';
+        select id into v_inventory from users where email = 'chathuranga@demo.dev';
+        select id into v_dilwan from users where email = 'dilwan@local.dev';
+        select id into v_sandun from users where email = 'sandu@local.dev';
         select id into v_pen from products where sku = 'ST-003';
         select id into v_book from products where sku = 'ST-001';
         select id into v_mop from products where sku = 'HH-003';
         select id into v_jug from products where sku = 'PL-004';
 
-        if v_admin is null or v_inventory is null or v_dilwan is null or v_sandun is null then
+        if v_inventory is null or v_dilwan is null or v_sandun is null then
             raise exception 'Seed users are missing. Run the user section of seed.sql first.';
         end if;
         if v_pen is null or v_book is null or v_mop is null or v_jug is null then
@@ -254,7 +249,8 @@ $$
                v_now - interval '2 days'
         where not exists (select 1
                           from inventory_transactions
-                          where note = 'DEMO-RET-001 - returned item' and product_id = v_pen);
+                          where note = 'DEMO-RET-001 - returned item'
+                            and product_id = v_pen);
 
         insert into inventory_transactions (product_id, transaction_type, quantity_change, previous_quantity,
                                             new_quantity, reason, note, performed_by, created_at)
@@ -282,7 +278,8 @@ $$
                v_now - interval '4 days'
         where not exists (select 1
                           from inventory_transactions
-                          where note = 'DEMO-ADJUSTMENT-001' and product_id = v_jug);
+                          where note = 'DEMO-ADJUSTMENT-001'
+                            and product_id = v_jug);
 
         insert into purchase_orders (po_number, product_id, supplier, quantity, unit_cost, stock_at_creation,
                                      minimum_at_creation, created_by, created_at)
@@ -312,9 +309,9 @@ $$
         v_id     uuid;
         v_now    timestamptz := now();
     begin
-        select id into v_dilwan from users where email = 'dilwan.thennakon.demo@example.com';
-        select id into v_sandun from users where email = 'sandun.madushan.demo@example.com';
-        select id into v_admin from users where email = 'chamindu.gayanuka.demo@example.com';
+        select id into v_dilwan from users where email = 'dilwan@local.dev';
+        select id into v_sandun from users where email = 'sandu@local.dev';
+        select id into v_admin from users where role = 'ADMIN' and is_active = true order by created_at limit 1;
 
         insert into sales (sale_number, customer_name, payment_method, status, total_amount, item_count, processed_by,
                            completed_at, created_at)
