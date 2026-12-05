@@ -33,16 +33,16 @@ means any signed-in user; "Public" needs no token.
 
 ## Auth
 
-| Method | Path                               | Roles  | Purpose                                 |
-|--------|------------------------------------|--------|-----------------------------------------|
-| POST   | `/auth/login`                      | Public | Sign in                                 |
-| GET    | `/auth/me`                         | Any    | Current user                            |
-| POST   | `/auth/change-password`            | Any    | Change own password                     |
-| POST   | `/auth/forgot-password`            | Public | Email a reset code                      |
-| POST   | `/auth/verify-reset-otp`           | Public | Check the code, receive a reset token   |
-| POST   | `/auth/reset-password`             | Public | Set a new password with the reset token |
-| POST   | `/auth/email-verification/send`    | Any    | Email a verification code               |
-| POST   | `/auth/email-verification/confirm` | Any    | Confirm the code                        |
+| Method | Path                               | Roles  | Purpose                                                    |
+|--------|------------------------------------|--------|------------------------------------------------------------|
+| POST   | `/auth/login`                      | Public | Sign in                                                    |
+| GET    | `/auth/me`                         | Any    | Current user                                               |
+| POST   | `/auth/change-password`            | Any    | Change own password; clears temporary-password requirement |
+| POST   | `/auth/forgot-password`            | Public | Email a reset code                                         |
+| POST   | `/auth/verify-reset-otp`           | Public | Check the code, receive a reset token                      |
+| POST   | `/auth/reset-password`             | Public | Set a new password with the reset token                    |
+| POST   | `/auth/email-verification/send`    | Any    | Email a verification code                                  |
+| POST   | `/auth/email-verification/confirm` | Any    | Confirm the code                                           |
 
 **Login** `{ "email": "admin@apekade.lk", "password": "..." }`
 
@@ -72,8 +72,9 @@ means any signed-in user; "Public" needs no token.
 Wrong email or password: `401` with the same message either way. Deactivated account: `403`. Login, password and code
 endpoints are rate limited (`429`).
 
-**Change password** `{ "currentPassword": "...", "newPassword": "min 8 characters" }` returns a fresh `token` and`user`.
-Every other session is signed out.
+**Change password** `{ "currentPassword": "...", "newPassword": "min 8 characters" }` returns a fresh `token` and
+`user`. Every other session is signed out. For an administrator-created Inventory Staff or Cashier, the
+temporary-password requirement is cleared after this succeeds.
 
 **Password recovery**
 
@@ -85,18 +86,23 @@ Every other session is signed out.
 3. `POST /auth/reset-password` `{ "resetToken", "newPassword" }`. The token works once.
 
 **Email verification** `send` (no body) then `confirm` `{ "otp" }`. Requesting again within 60 seconds returns `429`.
+The confirmation persists `users.email_verified = true` and the response includes the updated public user. Until
+verification is complete, authenticated requests to protected business routes are rejected with `403`; `/auth/me`,
+`/auth/change-password`, and these two verification endpoints remain available. If a user changes their email address,
+it becomes unverified again.
 
 ## Users and profile
 
-| Method | Path                | Roles | Purpose                                          |
-|--------|---------------------|-------|--------------------------------------------------|
-| GET    | `/users/me`         | Any   | Own profile                                      |
-| PATCH  | `/users/me`         | Any   | Update own `name`, `email`, `phone`, `avatar`    |
-| GET    | `/users`            | A     | List users. Query: `search`, `role`, `active`    |
-| POST   | `/users`            | A     | Create a user                                    |
-| GET    | `/users/:id`        | A     | One user                                         |
-| PATCH  | `/users/:id`        | A     | Update `name`, `phone`, `role`                   |
-| PATCH  | `/users/:id/status` | A     | `{ "active": false }` deactivates or reactivates |
+| Method | Path                | Roles | Purpose                                                    |
+|--------|---------------------|-------|------------------------------------------------------------|
+| GET    | `/users/me`         | Any   | Own profile                                                |
+| PATCH  | `/users/me`         | Any   | Update own `name`, `email`, `phone`, `avatar`              |
+| GET    | `/users`            | A     | List users. Query: `search`, `role`, `active`              |
+| POST   | `/users`            | A     | Create a user                                              |
+| GET    | `/users/:id`        | A     | One user                                                   |
+| PATCH  | `/users/:id`        | A     | Update `name`, `phone`, `role`                             |
+| PATCH  | `/users/:id/status` | A     | `{ "active": false }` deactivates or reactivates           |
+| DELETE | `/users/:id`        | A     | Permanently delete only a user with no transaction history |
 
 * **Create** `{ "name", "email", "phone"?, "role": "CASHIER" }`. A temporary password is generated and emailed. If email
   is not configured, the response includes `data.temporaryPassword` once so you can hand it over. `409` if the email
@@ -105,8 +111,10 @@ Every other session is signed out.
   the email unverified again. `avatar` is an `https://` URL or a small base64 image data URL (JPG, PNG, WebP, GIF), or
   `null` to remove it. With Cloudinary enabled, avatar uploads use `retailtrack/avatars`; replacement and removal delete
   the old Cloudinary asset. Role cannot be changed here.
-* **Safeguards** (400): you cannot deactivate yourself, change your own role, or remove/deactivate the last active
-  administrator. Users are never deleted, only deactivated.
+* **Safeguards**: you cannot deactivate yourself, change your own role, delete yourself, or delete/deactivate the last
+  active administrator. `DELETE /users/:id` returns `409` when the target is referenced by sales, returns, inventory
+  transactions, or purchase orders; deactivate that account instead. Deleting a user also removes the user's Cloudinary
+  avatar asset when one is configured. The delete action is available only to administrators.
 
 ## Categories
 
