@@ -2,7 +2,7 @@
 
 Maps each requirement of *RetailTrack Inventory Management System SRS - Group 17* to what implements it and what tests it. The SRS has no requirement numbers, so the IDs below (AUTH-1, PRD-1, ...) are assigned here, in the order the SRS lists them, for reference only.
 
-Test files are in [`../tests/`](../tests/). "DB" means [`../database/schema.sql`](../database/schema.sql). "Verified in Postgres" means the SQL was run in a real PostgreSQL engine during development; `npm test` itself uses an in-memory fake database.
+The test command is configured as `npm test` and expects test files under `backend/tests/`; that directory is not included in this checkout. "DB" means [`../database/schema.sql`](../database/schema.sql). "Verified in Postgres" means the SQL was run in a real PostgreSQL engine during development.
 
 ## Functional requirements
 
@@ -16,6 +16,9 @@ Test files are in [`../tests/`](../tests/). "DB" means [`../database/schema.sql`
 | AUTH-4 | Restrict protected features by role | `authenticate` + `authorize(...)` on every router | role cases in every suite |
 | AUTH-5 | Users can log out | Stateless JWT: the client discards the token. Changing the password or deactivating the account invalidates all existing tokens server-side | auth.test: password change revokes tokens, deactivation |
 | AUTH-6 | Clear error for invalid credentials | Same 401 message for unknown email and wrong password | auth.test: login rejects generically |
+| AUTH-7 | Verify a user's email address | OTP send/confirm endpoints persist `users.email_verified`; changing an email resets verification | `POST /auth/email-verification/send`, `POST /auth/email-verification/confirm` |
+| AUTH-8 | Require verification before protected functions | `authenticate` rejects unverified accounts except `/auth/me`, password change, and verification endpoints; frontend routes users to `/profile` | Manual UI verification flow; API authorization behavior |
+| AUTH-9 | Require temporary-password replacement | `users.must_change_password`, forced `/profile` flow, and `POST /auth/change-password` clear the flag | Manual first-login flow; auth tests |
 
 ### Product management
 
@@ -97,7 +100,8 @@ Test files are in [`../tests/`](../tests/). "DB" means [`../database/schema.sql`
 
 | ID | SRS requirement | Implementation | Tests |
 | --- | --- | --- | --- |
-| ROL-1 | Admin: manage users | `/users` (A only), safeguards for the last admin and self | auth.test: admin manages users, safeguards |
+| ROL-1 | Admin: manage users | `/users` (A only), status management, guarded `DELETE /users/:id`, safeguards for the last admin and self | auth.test: admin manages users, safeguards |
+| ROL-5 | Protect users with business history | User deletion checks sales, returns, inventory transactions, and purchase orders; historical users must be deactivated | User-management manual/API scenario |
 | ROL-2 | Admin: products, inventory, sales, dashboard, reports, alerts, search | All routes allow `ADMIN` | every suite |
 | ROL-3 | Cashier: log in, search, view products, check stock, process sales | Products read-only; `POST /sales`; own-sales view | sales.test, catalog.test |
 | ROL-4 | Inventory Staff: view products, add stock, manage inventory, stock levels, alerts, inventory reports, product movement | `/inventory/*`, `/reports/inventory`, `/reports/movement`, product edit | inventory.test, reports.test |
@@ -125,4 +129,6 @@ Test files are in [`../tests/`](../tests/). "DB" means [`../database/schema.sql`
 3. **Fast / slow moving** has no numeric definition in the SRS. The rule used (top / bottom third of products that sold, plus no-sales) is documented in API.md and easy to change in `reportService.js`.
 4. **Frontend stack:** the SRS names React/Next.js and Tailwind CSS; the frontend is React with Vite and plain CSS. This does not affect the API.
 5. **Additions beyond the SRS, requested by the project owner to match the frontend:** pending orders, customer returns with restocking, purchase orders, cost price with gross profit/loss reporting (Admin only), store settings, email verification and password recovery by one-time code, optional Cloudinary images, and JSON backup/restore (also able to import backups from the old browser-only frontend).
-6. **Out of scope per the SRS** and not built: accounting, barcode scanners, receipt printers, multi-store.
+6. **User deletion safeguard:** accounts with transaction history are protected from destructive deletion and must be deactivated instead. Administrators cannot delete themselves or the last active administrator.
+7. **Email verification and temporary passwords:** these are implemented additions required by the project owner. An unverified user is limited to authentication/profile verification actions, and administrator-created users must replace their temporary password before normal use.
+8. **Out of scope per the SRS** and not built: accounting, barcode scanners, receipt printers, multi-store.
