@@ -273,6 +273,7 @@ All routes are under `/api`. Responses are `{ "success": true, "data": ... }` or
 
 | Area                  | Main endpoints                                                                                                                                                                                |
 |-----------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Health                | `GET /api`, `GET /api/health`, `GET /api/health/db`                                                                                                                                           |
 | Auth                  | `POST /auth/login`, `GET /auth/me`, `POST /auth/change-password`, `POST /auth/forgot-password`, `/auth/verify-reset-otp`, `/auth/reset-password`, `/auth/email-verification/send`, `/confirm` |
 | Users                 | `GET/PATCH /users/me`; admin: `GET/POST /users`, `PATCH /users/:id`, `PATCH /users/:id/status`                                                                                                |
 | Categories            | `GET/POST /categories`, `PATCH/DELETE /categories/:id`                                                                                                                                        |
