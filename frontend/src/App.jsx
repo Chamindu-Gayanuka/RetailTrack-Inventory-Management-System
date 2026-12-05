@@ -96,13 +96,19 @@ export default function App() {
         if (sameRoute) window.scrollTo({top: 0, behavior: 'smooth'});
     }, []);
 
+    useEffect(() => {
+        if (session && !session.emailVerified && route !== 'profile') navigate('profile', {replace: true});
+    }, [session, route, navigate]);
+
     const signIn = (/** @type {import('./types.js').AuthAccount} */ account, /** @type {boolean} */ remember) => {
         login(account, remember);
         navigate('dashboard');
     };
 
     // Server mode: wait while a saved sign-in is being checked, so the login page does not flash.
-    if (ready === false) return <div className="login-page"><div className="login-background-grid"/></div>;
+    if (ready === false) return <div className="login-page">
+        <div className="login-background-grid"/>
+    </div>;
 
     if (!session) {
         if (route === 'forgot-password') return <ForgotPassword navigate={navigate}/>;
@@ -112,7 +118,8 @@ export default function App() {
     }
 
     let page;
-    if (!canAccess(route, session.role)) page = <AccessDenied navigate={navigate}/>;
+    if (session.mustChangePassword && route !== 'profile') page = <Profile forcePasswordChange/>;
+    else if (!canAccess(route, session.role)) page = <AccessDenied navigate={navigate}/>;
     else if (route === 'dashboard') page = <Dashboard navigate={navigate}/>;
     else if (route === 'products/new') page = <ProductForm navigate={navigate}/>;
     else if (route.startsWith('products/edit/')) page =
@@ -133,7 +140,7 @@ export default function App() {
     else if (route === 'reports') page = <Reports/>;
     else if (route === 'users') page = <Users/>;
     else if (route === 'settings') page = <Settings/>;
-    else if (route === 'profile') page = <Profile/>;
+    else if (route === 'profile') page = <Profile forcePasswordChange={session.mustChangePassword === true}/>;
     else page = <Dashboard navigate={navigate}/>;
 
     return <Layout route={route} navigate={navigate} onSignOut={logout}>{page}</Layout>;

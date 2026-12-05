@@ -140,7 +140,8 @@ async function notifyCriticalStock(productId) {
     if (!preference.emailAlerts || !preference.email) return false;
     const product = unwrap(await supabase.from('products').select('id, sku, name, current_stock, minimum_stock, is_active, stock_status').eq('id', productId).maybeSingle());
     if (!product || !product.is_active) return false;
-    if (product.stock_status !== 'OUT_OF_STOCK' && product.current_stock > Math.max(2, product.minimum_stock * 0.35)) {
+    // Email is reserved for the critical state; warning/attention levels remain in-app alerts.
+    if (product.stock_status !== 'OUT_OF_STOCK') {
         [...sentCriticalAlerts].filter((key) => key.startsWith(`${productId}:`)).forEach((key) => sentCriticalAlerts.delete(key));
         return false;
     }

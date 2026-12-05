@@ -70,24 +70,28 @@ $$;
 -- ---------- Tables ---------------------------------------------------------------
 create table if not exists users
 (
-    id               uuid primary key     default gen_random_uuid(),
-    full_name        text        not null check (char_length(btrim(full_name)) between 2 and 100),
-    email            text        not null check (email = lower(email) and char_length(email) <= 254),
-    phone            text check (phone is null or char_length(phone) <= 30),
-    avatar_url       text,
-    avatar_public_id text,
-    password_hash    text        not null,
-    role             user_role   not null default 'CASHIER',
-    email_verified   boolean     not null default false,
-    is_active        boolean     not null default true,
+    id                   uuid primary key     default gen_random_uuid(),
+    full_name            text        not null check (char_length(btrim(full_name)) between 2 and 100),
+    email                text        not null check (email = lower(email) and char_length(email) <= 254),
+    phone                text check (phone is null or char_length(phone) <= 30),
+    avatar_url           text,
+    avatar_public_id     text,
+    password_hash        text        not null,
+    role                 user_role   not null default 'CASHIER',
+    email_verified       boolean     not null default false,
+    must_change_password boolean     not null default false,
+    is_active            boolean     not null default true,
     -- Bumped on password change/reset or deactivation so older JWTs stop working.
-    token_version    integer     not null default 0,
-    last_login_at    timestamptz,
-    created_at       timestamptz not null default now(),
-    updated_at       timestamptz not null default now()
+    token_version        integer     not null default 0,
+    last_login_at        timestamptz,
+    created_at           timestamptz not null default now(),
+    updated_at           timestamptz not null default now()
 );
 alter table users
     add column if not exists avatar_public_id text;
+alter table users
+    add column if not exists must_change_password boolean not null default false;
+
 create unique index if not exists users_email_key on users (email);
 
 create table if not exists categories

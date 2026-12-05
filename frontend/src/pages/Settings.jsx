@@ -312,10 +312,11 @@ function PasswordModal({open, onClose}) {
     </Modal>;
 }
 
-export function Profile() {
+/** @param {{ forcePasswordChange?: boolean }} props */
+export function Profile({forcePasswordChange = false}) {
     const {profile, session, users, updateProfile, notify} = useStore();
     const currentUser = users.find((user) => user.id === session.userId);
-    const emailVerified = currentUser?.emailVerified === true;
+    const emailVerified = currentUser?.emailVerified === true || session.emailVerified === true;
     /** @type {{ name: string, email: string, phone: string, avatar?: string | null, role: import('../types.js').Role }} */
     const account = {
         name: session.name,
@@ -327,11 +328,14 @@ export function Profile() {
     const [form, setForm] = useState(account);
     const [currentPassword, setCurrentPassword] = useState('');
     const emailChanged = form.email.trim().toLowerCase() !== (session.email || '').toLowerCase();
-    const [passwordOpen, setPasswordOpen] = useState(false);
+    const [passwordOpen, setPasswordOpen] = useState(forcePasswordChange);
     const [avatarUploading, setAvatarUploading] = useState(false);
     const [avatarProgress, setAvatarProgress] = useState(0);
     const fileRef = useRef(/** @type {HTMLInputElement | null} */ (null));
     useEffect(() => setForm(account), [session.userId, session.name, session.email, session.avatar, profile]);
+    useEffect(() => {
+        if (forcePasswordChange) setPasswordOpen(true);
+    }, [forcePasswordChange]);
     const permissions = rolePermissions[session.role] || [];
     const changePhoto = (/** @type {import('react').ChangeEvent<HTMLInputElement>} */ event) => {
         const file = event.target.files?.[0];

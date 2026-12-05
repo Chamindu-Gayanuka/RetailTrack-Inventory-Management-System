@@ -1,5 +1,15 @@
 import {useEffect, useState} from 'react';
-import {Check, KeyRound, Mail, Power, ShieldCheck, UserCheck, UserPlus, Users as UsersIcon,} from 'lucide-react';
+import {
+    Check,
+    KeyRound,
+    Mail,
+    Power,
+    ShieldCheck,
+    Trash2,
+    UserCheck,
+    UserPlus,
+    Users as UsersIcon,
+} from 'lucide-react';
 import {useStore} from '../store-context.js';
 import {relativeTime} from '../data.js';
 import {Avatar, Field, Modal, PageHeader, StatCard, StatusBadge} from '../components/UI.jsx';
@@ -82,8 +92,9 @@ function AddUserModal({open, onClose}) {
 }
 
 export default function Users() {
-    const {users, toggleUser, session} = useStore();
+    const {users, toggleUser, deleteUser, session} = useStore();
     const [addOpen, setAddOpen] = useState(false);
+    const [deleteTarget, setDeleteTarget] = useState(/** @type {import('../types.js').UserAccount | null} */ (null));
     return (
         <div>
             <PageHeader title="Users & Access"
@@ -146,6 +157,13 @@ export default function Users() {
                                     className={`button button-small ${user.active ? 'button-secondary' : 'button-primary'}`}
                                     onClick={() => toggleUser(user.id)} disabled={user.id === session.userId}><Power
                                     size={14}/>{user.active ? 'Deactivate' : 'Activate'}</button>
+                                <button className="button button-small button-danger-outline"
+                                        onClick={async () => {
+                                            if (user.id === session.userId) return;
+                                            setDeleteTarget(user);
+                                        }} disabled={user.id === session.userId} title="Delete user">
+                                    <Trash2 size={14}/>Delete
+                                </button>
                             </td>
                         </tr>)}
                         </tbody>
@@ -168,6 +186,18 @@ export default function Users() {
                     </article>)}
                 </div>
             </section>
+            <Modal open={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} title="Delete user account"
+                   subtitle="This action cannot be undone." footer={<>
+                <button className="button button-secondary" onClick={() => setDeleteTarget(null)}>Cancel</button>
+                <button className="button button-danger" onClick={async () => {
+                    if (deleteTarget && await deleteUser(deleteTarget.id)) setDeleteTarget(null);
+                }}><Trash2 size={15}/>Delete user
+                </button>
+            </>}>
+                <p>Delete <strong>{deleteTarget?.name}</strong> and remove their account permanently?</p>
+                <p className="muted">Users with sales, returns, stock movements, or purchase orders cannot be deleted;
+                    deactivate those accounts instead.</p>
+            </Modal>
             <AddUserModal open={addOpen} onClose={() => setAddOpen(false)}/>
         </div>
     );

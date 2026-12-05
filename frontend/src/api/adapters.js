@@ -14,6 +14,7 @@ export function adaptUser(user) {
         role: user.roleLabel,
         active: user.active,
         emailVerified: user.emailVerified,
+        mustChangePassword: user.mustChangePassword === true,
         lastActive: user.lastActive || user.createdAt,
         avatar: user.avatar || null,
     };

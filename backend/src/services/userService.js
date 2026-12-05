@@ -7,7 +7,7 @@ const {unwrap} = require('../utils/db');
 const ROLE_LABELS = {ADMIN: 'Administrator', INVENTORY_STAFF: 'Inventory Staff', CASHIER: 'Cashier'};
 
 const PUBLIC_COLUMNS =
-    'id, full_name, email, phone, avatar_url, avatar_public_id, role, email_verified, is_active, token_version, last_login_at, created_at, updated_at';
+    'id, full_name, email, phone, avatar_url, avatar_public_id, role, email_verified, must_change_password, is_active, token_version, last_login_at, created_at, updated_at';
 
 /** Shape returned to API clients (never includes the password hash or token version). */
 const toPublic = (row) => ({
@@ -20,6 +20,7 @@ const toPublic = (row) => ({
     roleLabel: ROLE_LABELS[row.role],
     active: row.is_active,
     emailVerified: row.email_verified,
+    mustChangePassword: row.must_change_password === true,
     lastActive: row.last_login_at,
     createdAt: row.created_at,
 });
@@ -61,6 +62,26 @@ async function countActiveAdmins() {
     return rows.length;
 }
 
+async function remove(id) {
+    const target = await findById(id);
+    if (!target) throw ApiError.notFound('User not found.');
+    const references = await Promise.all([
+        ['sales', 'processed_by'],
+        ['inventory_transactions', 'performed_by'],
+        ['purchase_orders', 'created_by'],
+        ['returns', 'processed_by'],
+    ].map(async ([table, column]) => {
+        const result = await supabase.from(table).select('id', {count: 'exact', head: true}).eq(column, id);
+        if (result.error) throw result.error;
+        return result.count || 0;
+    }));
+    if (references.some((count) => count > 0)) {
+        throw ApiError.conflict('This user has transaction history. Deactivate the account instead of deleting it.');
+    }
+    unwrap(await supabase.from('users').delete().eq('id', id));
+    return target;
+}
+
 module.exports = {
     ROLE_LABELS,
     toPublic,
@@ -72,4 +93,5 @@ module.exports = {
     create,
     update,
     countActiveAdmins,
+    remove,
 };

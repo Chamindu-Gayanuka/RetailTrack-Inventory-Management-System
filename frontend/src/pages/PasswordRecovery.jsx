@@ -59,13 +59,21 @@ export function ForgotPassword({navigate}) {
             return;
         }
         // The server never reveals whether the address has an account; it emails a code if it does.
+        let expiryMinutes = 10;
         try {
-            await api.post('/auth/forgot-password', {email: email.trim()}, {auth: false});
+            const response = await api.post('/auth/forgot-password', {email: email.trim()}, {auth: false});
+            expiryMinutes = Number(response.data?.expiryMinutes || 10);
         } catch (requestError) {
             setError(requestError instanceof Error ? requestError.message : 'Could not send the code. Try again.');
             return;
         }
-        saveRecoveryProgress({email: email.trim().toLowerCase(), code: '', expiresAt: Date.now() + 10 * 60 * 1000, attempts: 0, verified: false});
+        saveRecoveryProgress({
+            email: email.trim().toLowerCase(),
+            code: '',
+            expiresAt: Date.now() + expiryMinutes * 60 * 1000,
+            attempts: 0,
+            verified: false
+        });
         navigate('verify-otp');
     };
 
@@ -83,7 +91,8 @@ export function ForgotPassword({navigate}) {
                 {error && <div className="login-error" role="alert">{error}</div>}
                 <button className="login-submit" type="submit">Send verification code <ArrowRight size={18}/></button>
             </form>
-            <p className="recovery-help">If the address belongs to an account, a six-digit code will be emailed to it.</p>
+            <p className="recovery-help">If the address belongs to an account, a six-digit code will be emailed to
+                it.</p>
         </AuthShell>
     );
 }
@@ -119,7 +128,13 @@ export function VerifyOtp({navigate}) {
         }
         try {
             const json = await api.post('/auth/verify-reset-otp', {email: flow.email, otp: code}, {auth: false});
-            setFlow(saveRecoveryProgress({...flow, verified: true, verifiedAt: Date.now(), attempts: 0, resetToken: json.data.resetToken}));
+            setFlow(saveRecoveryProgress({
+                ...flow,
+                verified: true,
+                verifiedAt: Date.now(),
+                attempts: 0,
+                resetToken: json.data.resetToken
+            }));
             navigate('reset-password');
         } catch (requestError) {
             setFlow(saveRecoveryProgress({...flow, attempts: flow.attempts + 1}));
@@ -129,8 +144,15 @@ export function VerifyOtp({navigate}) {
     };
     const resend = async () => {
         try {
-            await api.post('/auth/forgot-password', {email: flow.email}, {auth: false});
-            setFlow(saveRecoveryProgress({email: flow.email, code: '', expiresAt: Date.now() + 10 * 60 * 1000, attempts: 0, verified: false}));
+            const response = await api.post('/auth/forgot-password', {email: flow.email}, {auth: false});
+            const expiryMinutes = Number(response.data?.expiryMinutes || 10);
+            setFlow(saveRecoveryProgress({
+                email: flow.email,
+                code: '',
+                expiresAt: Date.now() + expiryMinutes * 60 * 1000,
+                attempts: 0,
+                verified: false
+            }));
             setNow(Date.now());
             setCode('');
             setError('');
@@ -180,8 +202,8 @@ export function ResetPassword({navigate}) {
         </button>
     </AuthShell>;
     if (!flow || !isRecoveryVerified(flow)) return <AuthShell navigate={navigate} icon={LockKeyhole}
-                                                                   title="Verification required"
-                                                                   description="Verify a current one-time code before choosing a new password.">
+                                                              title="Verification required"
+                                                              description="Verify a current one-time code before choosing a new password.">
         <button className="login-submit"
                 onClick={() => navigate(flow ? 'verify-otp' : 'forgot-password')}>{flow ? 'Return to verification' : 'Start password recovery'}</button>
     </AuthShell>;

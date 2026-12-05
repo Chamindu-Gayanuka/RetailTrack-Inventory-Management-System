@@ -9634,3 +9634,29 @@ body {
     width: 100%;
     justify-content: center;
 }
+
+.email-verification-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 12px 24px 0;
+    padding: 11px 16px;
+    border: 1px solid #f3c56b;
+    border-radius: 10px;
+    background: #fff8e7;
+    color: #7a4b00;
+    font-size: 13px
+}
+
+.email-verification-banner span {
+    flex: 1
+}
+
+.email-verification-banner button {
+    border: 0;
+    background: transparent;
+    color: #9a5b00;
+    font-weight: 800;
+    text-decoration: underline;
+    cursor: pointer
+}

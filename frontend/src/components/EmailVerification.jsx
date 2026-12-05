@@ -7,22 +7,22 @@ import OtpInput from './OtpInput.jsx';
 export default function EmailVerification() {
     const {session, users, markEmailVerified, notify} = useStore();
     const currentUser = users.find((user) => user.id === session.userId);
-    const verified = currentUser?.emailVerified === true;
-    const [challenge, setChallenge] = useState(/** @type {{ expiresAt: number } | null} */ (null));
+    const verified = currentUser?.emailVerified === true || session.emailVerified === true;
+    const [challenge, setChallenge] = useState(/** @type {{ expiresAt: number, expiryMinutes: number } | null} */ (null));
     const [code, setCode] = useState('');
     const [error, setError] = useState('');
 
     const sendCode = async () => {
         try {
-            await api.post('/auth/email-verification/send');
+            const response = await api.post('/auth/email-verification/send');
+            const expiryMinutes = Number(response.data?.expiryMinutes || 10);
+            setChallenge({expiresAt: Date.now() + expiryMinutes * 60 * 1000, expiryMinutes});
+            setCode('');
+            setError('');
+            notify('A verification code was emailed to you.', 'info');
         } catch (requestError) {
             setError(requestError instanceof Error ? requestError.message : 'Could not send the code.');
-            return;
         }
-        setChallenge({expiresAt: Date.now() + 10 * 60 * 1000});
-        setCode('');
-        setError('');
-        notify('A verification code was emailed to you.', 'info');
     };
 
     const verify = async () => {
@@ -31,12 +31,12 @@ export default function EmailVerification() {
             return;
         }
         try {
-            await api.post('/auth/email-verification/confirm', {otp: code});
+            const response = await api.post('/auth/email-verification/confirm', {otp: code});
+            markEmailVerified(response.data);
         } catch (requestError) {
             setError(requestError instanceof Error ? requestError.message : 'Verification failed.');
             return;
         }
-        markEmailVerified();
         setChallenge(null);
         setCode('');
         setError('');
@@ -58,7 +58,8 @@ export default function EmailVerification() {
                     verification code
                 </button>
                 {challenge && <div className="email-verification-challenge">
-                    <p className="email-code-hint">We emailed a six-digit code to your address. It expires in 10 minutes.</p>
+                    <p className="email-code-hint">We emailed a six-digit code to your address. It expires
+                        in {challenge?.expiryMinutes || 10} minutes.</p>
                     <label>Verification code</label>
                     <OtpInput value={code} onChange={(value) => {
                         setCode(value);
