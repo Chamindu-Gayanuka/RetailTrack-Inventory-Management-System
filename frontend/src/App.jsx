@@ -100,6 +100,11 @@ export default function App() {
         if (session && !session.emailVerified && route !== 'profile') navigate('profile', {replace: true});
     }, [session, route, navigate]);
 
+    const signOut = useCallback(() => {
+        logout();
+        navigate('/', {replace: true});
+    }, [logout, navigate]);
+
     const signIn = (/** @type {import('./types.js').AuthAccount} */ account, /** @type {boolean} */ remember) => {
         login(account, remember);
         navigate('dashboard');
@@ -143,5 +148,5 @@ export default function App() {
     else if (route === 'profile') page = <Profile forcePasswordChange={session.mustChangePassword === true}/>;
     else page = <Dashboard navigate={navigate}/>;
 
-    return <Layout route={route} navigate={navigate} onSignOut={logout}>{page}</Layout>;
+    return <Layout route={route} navigate={navigate} onSignOut={signOut}>{page}</Layout>;
 }
