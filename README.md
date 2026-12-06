@@ -5,16 +5,19 @@ products, stock, sales, returns, purchase orders and reports, with separate acce
 and Cashiers**.
 
 <p align="center">
-  <img src="/docs/RetailTrack%20Login%20to%20Dashboard.gif" alt="RetailTrack System Architecture" width="100%" />
+  <img src="docs/RetailTrack Login to Dashboard.gif"
+       alt="RetailTrack login to dashboard"
+       style="max-width:100%;height:auto;" />
 </p>
 
 ## 🌐 Live Deployment
 
-| Part           | Where it runs               | Link                                                                                                                                         |
-|----------------|-----------------------------|----------------------------------------------------------------------------------------------------------------------------------------------|
-| 🖥️ Frontend    | Vercel                      | Configure a separate Vercel project with root directory `frontend`                                                                           |
-| ⚙️ Backend API | Vercel serverless functions | https://retail-track-inventory-management-s-pi.vercel.app/api - health: https://retail-track-inventory-management-s-pi.vercel.app/api/health |
-| 🗄️ Database    | Supabase cloud              | Private. Only the backend can reach it                                                                                                       |
+| Part           | Where it runs               | Link                                                                         |
+|----------------|-----------------------------|------------------------------------------------------------------------------|
+| 🖥️ Frontend    | Vercel                      | Configure a separate Vercel project with root directory `frontend`           |
+| ⚙️ Backend API | Vercel serverless functions | https://retail-track-inventory-management-s-pi.vercel.app/api                |
+|                |                             | health: https://retail-track-inventory-management-s-pi.vercel.app/api/health |
+| 🗄️ Database    | Supabase cloud              | Private. Only the backend can reach it                                       |
 
 * The backend is deployed as a Vercel serverless function. The default backend URL redirects to `/api`, while
   `/api/health`
@@ -67,17 +70,24 @@ and Cashiers**.
 ## 📊 System Architecture
 
 <p align="center">
-  <img src="/docs/RetailTrack%20System%20Architecture.gif" alt="RetailTrack System Architecture" width="100%" />
+  <img src="docs/RetailTrack System Architecture.gif"
+       alt="RetailTrack system architecture"
+       style="max-width:100%;height:auto;" />
 </p>
 
 #### Example Activity Flow
 
-**Example flow:** an administrator registers a new inventory staff account, which the backend validates, saves in the database, and emails a temporary password via SMTP. When the staff member signs in with that temporary password, the frontend forces a password change and then requires email verification using a 6-digit OTP sent via SMTP. Once verified, the staff member opens the inventory page and adds stock, which the backend validates and updates atomically in the database while recording the stock movement history and refreshing low-stock alerts in the dashboard.
+**Example flow:** an administrator registers a new inventory staff account, which the backend validates, saves in the
+database, and emails a temporary password via SMTP. When the staff member signs in with that temporary password, the
+frontend forces a password change and then requires email verification using a 6-digit OTP sent via SMTP. Once verified,
+the staff member opens the inventory page and adds stock, which the backend validates and updates atomically in the
+database while recording the stock movement history and refreshing low-stock alerts in the dashboard.
 
 <p align="center">
-  <img src="docs/RetailTrack%20Activity%20Process.gif" alt="RetailTrack Activity & Security Process Flow" width="100%" />
+  <img src="docs/RetailTrack Activity Process.gif"
+       alt="RetailTrack activity and security process flow"
+       style="max-width:100%;height:auto;" />
 </p>
-
 
 ## 🛠️ Technology Stack
 
