@@ -229,7 +229,7 @@ npm run dev           # http://localhost:5173
 ## ☁️ Deployment
 
 The live system uses Vercel for the frontend and backend, and Supabase for PostgreSQL. The full step-by-step guide is in
-[`backend/docs/RetailTrack-System-Full-Report-Updated.docx`](backend/docs/RetailTrack-System-Full-Report-Updated.docx).
+[`backend/docs/RetailTrack-System-Full-Report-Updated.pdf`](backend/docs/RetailTrack-System-Full-Report-Updated.pdf).
 In short:
 
 1. **Database (Supabase cloud).** Create a project and apply the latest schema/migration in the SQL Editor. Run the
