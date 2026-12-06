@@ -5977,7 +5977,7 @@ select option {
     }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1300px) {
     .profile-menu {
         position: fixed;
         top: 64px;
@@ -6021,7 +6021,7 @@ select option {
         font-size: 12.5px;
     }
 
-    /* Turn each desktop row into a labeled record card. No nested table scroll. */
+    /* Turn dense desktop tables into labeled record cards on tablet widths too. */
     .table-wrap {
         max-height: none;
         overflow: visible;

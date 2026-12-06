@@ -4,19 +4,24 @@ RetailTrack is an **Inventory Management System** for small retail shops (built 
 products, stock, sales, returns, purchase orders and reports, with separate access for **Administrators, Inventory Staff
 and Cashiers**.
 
+<p align="center">
+  <img src="/docs/RetailTrack%20Login%20to%20Dashboard.gif" alt="RetailTrack System Architecture" width="100%" />
+</p>
+
 ## 🌐 Live Deployment
 
-| Part           | Where it runs              | Link                                                                                                     |
-|----------------|----------------------------|----------------------------------------------------------------------------------------------------------|
-| 🖥️ Frontend    | Vercel                     | https://retail-track-inventory-management-s.vercel.app                                                   |
-| ⚙️ Backend API | Render (Singapore)         | https://retailtrack-api.onrender.com/api - health check: https://retailtrack-api.onrender.com/api/health |
-| 🗄️ Database    | Supabase cloud (Singapore) | Private. Only the backend can reach it                                                                   |
+| Part           | Where it runs               | Link                                                                                                                                         |
+|----------------|-----------------------------|----------------------------------------------------------------------------------------------------------------------------------------------|
+| 🖥️ Frontend    | Vercel                      | Configure a separate Vercel project with root directory `frontend`                                                                           |
+| ⚙️ Backend API | Vercel serverless functions | https://retail-track-inventory-management-s-pi.vercel.app/api - health: https://retail-track-inventory-management-s-pi.vercel.app/api/health |
+| 🗄️ Database    | Supabase cloud              | Private. Only the backend can reach it                                                                                                       |
 
-* The Render free plan puts the API to sleep after about 15 minutes without traffic, so the first request after a quiet
-  period can take around a minute.
-* The frontend reads the API address from `VITE_API_URL` **when it is built**. For the live site to use the live API,
-  set `VITE_API_URL=https://retailtrack-api.onrender.com/api` in the Vercel project and redeploy from a branch that
-  contains the API connection (see the Deployment section below).
+* The backend is deployed as a Vercel serverless function. The default backend URL redirects to `/api`, while
+  `/api/health`
+  checks the API and `/api/health/db` checks the Supabase connection.
+* The frontend reads the API address from `VITE_API_URL` **when it is built**. Set
+  `VITE_API_URL=https://retail-track-inventory-management-s-pi.vercel.app/api` in the frontend Vercel project and
+  redeploy after changing it.
 * Product and profile images are sent as data URLs in normal JSON requests. With Cloudinary configured, products are
   stored under `retailtrack/products` and profile avatars under `retailtrack/avatars`; replacing or deleting an image
   removes the old Cloudinary asset. Without Cloudinary, small images use the database fallback. See
@@ -61,24 +66,18 @@ and Cashiers**.
 
 ## 📊 System Architecture
 
-```text
-   Frontend                     Backend                         Database
-React 19 + Vite  ──HTTPS/JSON──▶  Node.js + Express 5  ──────▶  Supabase (PostgreSQL)
-(Vercel)                          (Render)                      Row Level Security on,
-                                  JWT, zod validation           service-role access only
-                                  roles, rate limits
-                                          │
-                                          ├── Cloudinary  (optional product images)
-                                          └── SMTP        (optional one-time-code emails)
-```
+<p align="center">
+  <img src="/docs/RetailTrack%20System%20Architecture.gif" alt="RetailTrack System Architecture" width="100%" />
+</p>
 
-The browser never talks to Supabase directly. Every table has Row Level Security enabled with no public policies, so
-only the backend (using the service-role key, kept on the server) can read or write data. Stock changes run inside
-database functions with row locks, so two cashiers cannot sell the same last item.
+#### Example Activity Flow
 
-The frontend keeps no business data of its own: after sign-in it loads what the user's role may see from the API, and
-reloads the affected lists after every change. Only the sign-in token and display preferences (theme, sidebar, receipt
-format) are stored in the browser.
+**Example flow:** an administrator registers a new inventory staff account, which the backend validates, saves in the database, and emails a temporary password via SMTP. When the staff member signs in with that temporary password, the frontend forces a password change and then requires email verification using a 6-digit OTP sent via SMTP. Once verified, the staff member opens the inventory page and adds stock, which the backend validates and updates atomically in the database while recording the stock movement history and refreshing low-stock alerts in the dashboard.
+
+<p align="center">
+  <img src="docs/RetailTrack%20Activity%20Process.gif" alt="RetailTrack Activity & Security Process Flow" width="100%" />
+</p>
+
 
 ## 🛠️ Technology Stack
 
@@ -93,7 +92,7 @@ format) are stored in the browser.
 | Cloudinary, Nodemailer           | Optional image hosting and email                             |
 | `node:test`, Postman / newman    | Backend tests and API collection                             |
 | Docker, Supabase CLI             | Local Supabase for development and testing                   |
-| Vercel, Render                   | Hosting for the frontend and the API                         |
+| Vercel                           | Hosting for the frontend and serverless API                  |
 
 ## 📁 Project Structure
 
@@ -107,12 +106,14 @@ RetailTrack-Inventory-Management-System/
 │   │   ├── utils/            PDF, CSV, periods, backup helpers
 │   │   └── ServerStoreContext.jsx   App state loaded from and saved to the API
 │   ├── public/
-│   ├── vercel.json           Sends every address to index.html
+│   ├── vercel.json           Sends every frontend address to index.html
 │   └── .env.example          VITE_API_URL
 ├── backend/
 │   ├── database/
 │   │   ├── schema.sql        Tables, atomic functions, reports, RLS (safe to re-run)
-│   │   └── seed.sql          4 demo users, catalogue, sales, returns, stock history and purchase orders
+│   │   └── seed.sql          3 non-admin demo users, catalogue, sales, returns, stock history and purchase orders
+│   ├── api/                  Vercel serverless entry point for the backend
+│   ├── vercel.json           Vercel backend routing for /api
 │   ├── supabase/             Local Supabase (Docker) configuration and migration
 │   ├── src/
 │   │   ├── config/           Environment and Supabase client
@@ -184,7 +185,7 @@ Set at least these in `backend/.env`:
 | `JWT_SECRET`                                  | A random string of 32+ characters                                                       |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first administrator, created on first start if none exists (password 8+ characters) |
 | `FRONTEND_URL`                                | Allowed browser origin(s), comma separated. Default `http://localhost:5173`             |
-| `TRUST_PROXY`                                 | `1` when running behind a proxy such as Render                                          |
+| `TRUST_PROXY`                                 | `1` when running behind Vercel's proxy                                                  |
 
 `SMTP_*` (one-time-code emails) and `CLOUDINARY_*` (image hosting) are optional for starting the API. Configure SMTP
 before testing email verification, password recovery and new-user emails. Configure all `CLOUDINARY_*` variables before
@@ -217,31 +218,62 @@ npm run dev           # http://localhost:5173
 
 ## ☁️ Deployment
 
-The live system uses three free-tier services. The full step-by-step guide, including every setting, is in section 12
-of [`backend/docs/RetailTrack-System-Full-Report.pdf`](backend/docs/RetailTrack-System-Full-Report.pdf). In short:
+The live system uses Vercel for the frontend and backend, and Supabase for PostgreSQL. The full step-by-step guide is in
+[`backend/docs/RetailTrack-System-Full-Report-Updated.docx`](backend/docs/RetailTrack-System-Full-Report-Updated.docx).
+In short:
 
-1. **Database (Supabase cloud).** Create a project, run `schema.sql` then `seed.sql`, copy the project URL and the
-   secret key.
-2. **Backend (Render web service).** Connect the repository, runtime Node, build command
-   `cd backend && npm ci --omit=dev`, start command `cd backend && npm start`, health check path `/api/health`, region
-   Singapore. Environment settings:
+1. **Database (Supabase cloud).** Create a project and apply the latest schema/migration in the SQL Editor. Run the
+   generated seed SQL separately when demo data is required. Keep the Supabase service-role key server-side only.
+2. **Backend (Vercel serverless project).** Connect the repository and set:
 
-   | Variable                                      | Value                                                                                            |
-   |-----------------------------------------------|--------------------------------------------------------------------------------------------------|
-   | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`   | From the database step (secret)                                                                  |
-   | `JWT_SECRET`                                  | Random, 32+ characters (secret)                                                                  |
-   | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | The first administrator, created once (secret password)                                          |
-   | `FRONTEND_URL`                                | The exact frontend address, for example `https://retail-track-inventory-management-s.vercel.app` |
-   | `NODE_ENV`, `TRUST_PROXY`, `NODE_VERSION`     | `production`, `1`, `22`                                                                          |
-   | `SMTP_*`                                      | Recommended, so recovery codes and new-user emails are delivered                                 |
+   ```text
+   Root Directory: backend
+   Framework Preset: Other
+   Build Command: empty
+   Output Directory: empty
+   ```
 
-3. **Frontend (Vercel).** Root directory `frontend`, framework Vite, output `dist`. Add
-   `VITE_API_URL=https://retailtrack-api.onrender.com/api` and redeploy (the value is built into the site).
-4. **Check.** Open `/api/health` on the API, sign in on the frontend, and watch the browser's network tab: calls must go
-   to the Render address.
+   The backend uses `backend/vercel.json` and `backend/api/index.js`. Configure these environment variables in Vercel:
 
-Code changes deploy automatically on push (Render and Vercel). Database structure changes do **not**: apply the SQL to
-the cloud database yourself. Take a JSON backup first (Settings, Data and Backups).
+   | Variable                                      | Value                                                        |
+   |-----------------------------------------------|--------------------------------------------------------------|
+   | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`   | From the Supabase project; service-role key is secret        |
+   | `JWT_SECRET`                                  | Random value with at least 32 characters                     |
+   | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | Initial administrator configuration                          |
+   | `FRONTEND_URL`                                | Exact deployed frontend origin                               |
+   | `NODE_ENV`                                    | `production`                                                 |
+   | `TRUST_PROXY`                                 | `1`                                                          |
+   | `SMTP_*`                                      | Optional, required for real verification and recovery emails |
+
+   Verify the deployment with:
+
+   ```text
+   https://retail-track-inventory-management-s-pi.vercel.app/api
+   https://retail-track-inventory-management-s-pi.vercel.app/api/health
+   https://retail-track-inventory-management-s-pi.vercel.app/api/health/db
+   ```
+
+3. **Frontend (separate Vercel project).** Use the same repository with:
+
+   ```text
+   Root Directory: frontend
+   Framework Preset: Vite
+   Build Command: npm run build
+   Output Directory: dist
+   ```
+
+   Add this build-time environment variable and redeploy after changing it:
+
+   ```text
+   VITE_API_URL=https://retail-track-inventory-management-s-pi.vercel.app/api
+   ```
+
+4. **Check.** Open the frontend, sign in with a configured account, and confirm browser requests use the backend Vercel
+   URL. Database schema changes and seed data do not deploy automatically; apply SQL to Supabase manually. Take a JSON
+   backup first when changing an existing database.
+
+Code changes deploy automatically on push after each Vercel project is connected to the repository. Environment-variable
+changes require a new deployment because Vite embeds `VITE_API_URL` during the frontend build.
 
 > ⚠️ Never run the Postman collection against the live system. It creates test data, changes the administrator's
 > password and performs a full restore. Run it only against a local or throw-away database.
@@ -305,15 +337,15 @@ Create branch -> Develop -> Test (npm test) -> Commit -> Push -> Pull request ->
 
 Last updated: 18 November 2026.
 
-| Area                                   | Status                                                                                                         |
-|----------------------------------------|----------------------------------------------------------------------------------------------------------------|
-| ✅ Backend API                         | Complete and tested (63 automated tests, 64-request Postman collection). **Live and healthy** on Render        |
-| ✅ Database                            | Cloud Supabase project created with the schema, security and real seed data. No test data                      |
-| ✅ Frontend                            | Connected to the API; every page and flow tested in a browser for all three roles                              |
-| 🔄 Live frontend                       | The Vercel site must be redeployed from the connected code with `VITE_API_URL` set before it uses the live API |
-| 🔄 Backup restore on the live database | The `import_backup` function still has to be applied to the cloud database                                     |
-| 🔄 Email                               | Configure SMTP on the live API so recovery codes and new-user emails are delivered                             |
-| 📝 Next                                | Continue improving the dashboard and reports using the existing API endpoints                                  |
+| Area                                   | Status                                                                                  |
+|----------------------------------------|-----------------------------------------------------------------------------------------|
+| ✅ Backend API                         | Deployed on Vercel serverless functions; `/api/health` and `/api/health/db` are working |
+| ✅ Database                            | Cloud Supabase project connected with schema, security and seed data                    |
+| ✅ Frontend                            | Deploy separately on Vercel with the backend URL in `VITE_API_URL`                      |
+| 🔄 Live frontend                       | Redeploy the frontend Vercel project after setting `VITE_API_URL`                       |
+| 🔄 Backup restore on the live database | The `import_backup` function still has to be applied to the cloud database              |
+| 🔄 Email                               | Configure SMTP on the live API so recovery codes and new-user emails are delivered      |
+| 📝 Next                                | Continue improving the dashboard and reports using the existing API endpoints           |
 
 ## 👥 Development Team
 
