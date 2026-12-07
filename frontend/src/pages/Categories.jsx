@@ -1,20 +1,44 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {Boxes, ChevronRight, Layers, MoreHorizontal, Pencil, Plus, Trash2,} from 'lucide-react';
 import {useStore} from '../store-context.js';
 import {currency, getStockStatus} from '../data.js';
 import {Field, Modal, PageHeader, ProgressBar, StatCard} from '../components/UI.jsx';
 
-const palette = ['#6574e8', '#2f9d8f', '#e5a43a', '#de6c75', '#3d9bc2', '#9b6bd6'];
+const palette = ['#6574e8', '#2f9d8f', '#e5a43a', '#de6c75', '#3d9bc2', '#9b6bd6', '#4f7bd9', '#279a86', '#d98b2b', '#c94f64'];
+const RECENT_COLORS_KEY = 'retailtrack-recent-category-colors';
+const hexToRgb = (hex) => {
+    const value = hex.replace('#', '');
+    const normalized = value.length === 3 ? value.split('').map((part) => part + part).join('') : value;
+    const number = Number.parseInt(normalized, 16);
+    return Number.isNaN(number) ? '0, 0, 0' : `${number >> 16}, ${(number >> 8) & 255}, ${number & 255}`;
+};
 
 /** @param {{ open: boolean, onClose: () => void, category?: import('../types.js').Category | null }} props */
 function CategoryForm({open, onClose, category}) {
-    const {categories, addCategory, updateCategory} = useStore();
+    const {categories, addCategory, updateCategory, notify} = useStore();
     const [form, setForm] = useState(/** @type {{ name: string, description: string, color: string }} */ ({
         name: '',
         description: '',
         color: palette[0]
     }));
     const [error, setError] = useState('');
+    const [recentColors, setRecentColors] = useState(/** @type {string[]} */ ([]));
+    const colorInputRef = useRef(/** @type {HTMLInputElement | null} */ (null));
+    useEffect(() => {
+        try {
+            const saved = JSON.parse(localStorage.getItem(RECENT_COLORS_KEY) || '[]');
+            if (Array.isArray(saved)) setRecentColors(saved.filter((color) => typeof color === 'string').slice(0, 6));
+        } catch { /* Recent colors are an optional convenience. */
+        }
+    }, []);
+    const saveRecentColor = (/** @type {string} */ color) => {
+        const next = [color.toLowerCase(), ...recentColors.filter((item) => item.toLowerCase() !== color.toLowerCase())].slice(0, 6);
+        setRecentColors(next);
+        try {
+            localStorage.setItem(RECENT_COLORS_KEY, JSON.stringify(next));
+        } catch { /* Keep the color for this session. */
+        }
+    };
     useEffect(() => {
         if (open) {
             setForm(category ? {
@@ -32,11 +56,14 @@ function CategoryForm({open, onClose, category}) {
             return;
         }
         if (categories.some((item) => item.id !== category?.id && item.name.toLowerCase() === form.name.trim().toLowerCase())) {
-            setError('A category with this name already exists.');
+            const message = 'A category with this name already exists.';
+            setError(message);
+            notify(message, 'error');
             return;
         }
         const result = category ? await updateCategory(category.id, form) : await addCategory(form);
         if (result === false || result === null) return; // the server rejected it; keep the form open
+        if (!palette.includes(form.color.toLowerCase())) saveRecentColor(form.color);
         onClose();
     };
     return (
@@ -60,13 +87,34 @@ function CategoryForm({open, onClose, category}) {
                                                                                                               placeholder="What belongs in this category?"/></Field>
                 <Field label="Category color">
                     <div className="color-picker">{palette.map((color) => <button type="button" key={color}
-                                                                                  className={form.color === color ? 'selected' : ''}
+                                                                                  className={form.color.toLowerCase() === color ? 'selected' : ''}
                                                                                   style={/** @type {import('react').CSSProperties} */ ({'--swatch': color})}
                                                                                   onClick={() => setForm({
                                                                                       ...form,
                                                                                       color
                                                                                   })}
-                                                                                  aria-label={`Select color ${color}`}/>)}</div>
+                                                                                  aria-label={`Select color ${color}`}/>)}
+                        <button type="button"
+                                className={`color-picker-other ${!palette.includes(form.color.toLowerCase()) ? 'selected' : ''}`}
+                                onClick={() => colorInputRef.current?.click()} aria-label="Choose another color">Other
+                        </button>
+                        <input ref={colorInputRef} type="color" value={form.color}
+                               onChange={(event) => setForm({...form, color: event.target.value})}
+                               className="category-color-input" aria-label="Choose a custom category color"/>
+                    </div>
+                    <div className="selected-color-values">
+                        <span>Selected color</span><strong>{form.color.toUpperCase()}</strong><small>RGB({hexToRgb(form.color)})</small>
+                    </div>
+                    {recentColors.length > 0 && <div className="recent-color-group"><small>Recently used</small>
+                        <div className="color-picker">{recentColors.map((color) => <button type="button" key={color}
+                                                                                           className={form.color.toLowerCase() === color ? 'selected' : ''}
+                                                                                           style={/** @type {import('react').CSSProperties} */ ({'--swatch': color})}
+                                                                                           onClick={() => setForm({
+                                                                                               ...form,
+                                                                                               color
+                                                                                           })}
+                                                                                           aria-label={`Select recently used color ${color}`}/>)}</div>
+                    </div>}
                 </Field>
             </form>
         </Modal>

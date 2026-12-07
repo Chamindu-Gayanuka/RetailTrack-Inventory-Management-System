@@ -1,5 +1,5 @@
 import {Children, isValidElement, useEffect, useId, useRef, useState} from 'react';
-import {Check, ChevronDown} from 'lucide-react';
+import {Check, ChevronDown, Search} from 'lucide-react';
 import {createPortal} from 'react-dom';
 import useFloatingMenu from '../utils/useFloatingMenu.js';
 
@@ -18,22 +18,36 @@ export default function PrettySelect({
                                          ...buttonProps
                                      }) {
     const [open, setOpen] = useState(false);
+    const [search, setSearch] = useState('');
     const rootRef = useRef(/** @type {HTMLDivElement | null} */ (null));
     const triggerRef = useRef(/** @type {HTMLButtonElement | null} */ (null));
     const menuRef = useRef(/** @type {HTMLDivElement | null} */ (null));
     const menuId = useId();
 
+    const optionText = (/** @type {any} */ node) => {
+        if (node === null || node === undefined || typeof node === 'boolean') return '';
+        if (typeof node === 'string' || typeof node === 'number') return String(node);
+        if (Array.isArray(node)) return node.map(optionText).join(' ');
+        if (isValidElement(node)) return optionText(node.props?.children);
+        return '';
+    };
     const options = Children.toArray(children).flatMap((child) => {
         if (!isValidElement(child)) return [];
         const props = /** @type {{ value?: string | number, disabled?: boolean, children?: import('react').ReactNode }} */ (child.props);
+        const text = optionText(props.children);
         return [{
-            value: String(props.value ?? props.children ?? ''),
+            value: String(props.value ?? text),
             label: props.children,
+            searchText: text,
             disabled: Boolean(props.disabled)
         }];
     });
     const selected = options.find((option) => option.value === String(value));
-    const menuStyle = useFloatingMenu(open, triggerRef, menuRef, `${value}-${options.length}`, {
+    const visibleOptions = options.filter((option) => {
+        if (!search.trim()) return true;
+        return option.searchText.toLowerCase().includes(search.trim().toLowerCase());
+    });
+    const menuStyle = useFloatingMenu(open, triggerRef, menuRef, `${value}-${options.length}-${search}`, {
         minWidth: 180,
         maxWidth: 340,
         maxHeight: 330
@@ -104,15 +118,24 @@ export default function PrettySelect({
                 aria-haspopup="listbox"
                 aria-expanded={open}
                 aria-controls={open ? menuId : undefined}
-                onClick={() => setOpen((current) => !current)}
+                onClick={() => {
+                    setSearch('');
+                    setOpen((current) => !current);
+                }}
             >
                 <span className={selected ? '' : 'placeholder'}>{selected?.label || 'Select an option'}</span>
                 <ChevronDown size={16} className={open ? 'rotate' : ''}/>
             </button>
             {open && createPortal(
                 <div className="pretty-select-menu" id={menuId} ref={menuRef} role="listbox" style={menuStyle}>
-                    {options.map((option, index) => (
-                        <button
+                    <label className="pretty-select-search"><Search size={14}/><input value={search}
+                                                                                      onChange={(event) => setSearch(event.target.value)}
+                                                                                      onKeyDown={(event) => event.stopPropagation()}
+                                                                                      placeholder="Search options..."
+                                                                                      aria-label="Search options"/></label>
+                    {visibleOptions.map((option) => {
+                        const index = options.indexOf(option);
+                        return <button
                             type="button"
                             role="option"
                             aria-selected={option.value === String(value)}
@@ -124,8 +147,9 @@ export default function PrettySelect({
                         >
                             <span>{option.label}</span>
                             {option.value === String(value) && <Check size={16}/>}
-                        </button>
-                    ))}
+                        </button>;
+                    })}
+                    {!visibleOptions.length && <div className="pretty-select-empty">No matching options.</div>}
                 </div>,
                 document.body,
             )}

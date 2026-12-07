@@ -19,6 +19,7 @@ import {
     Trash2,
     UserRound,
     WalletCards,
+    X,
 } from 'lucide-react';
 import {useStore} from '../store-context.js';
 import {downloadCsv} from '../utils/downloadCsv.js';
@@ -115,9 +116,11 @@ export default function Sales({navigate, viewId}) {
         const matchesStatus = status === 'all' || sale.status === status;
         return matchesSearch && matchesStatus;
     }), [periodSales, search, status]);
-    const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+    const pendingSales = filtered.filter((sale) => sale.status === 'Pending');
+    const currentSales = filtered.filter((sale) => sale.status !== 'Pending');
+    const pageCount = Math.max(1, Math.ceil(currentSales.length / pageSize));
     const [page, setPage] = useUrlPagination(navigate, pageCount, JSON.stringify([search, status, period]));
-    const visible = filtered.slice((page - 1) * pageSize, page * pageSize);
+    const visible = currentSales.slice((page - 1) * pageSize, page * pageSize);
     const selected = sales.find((sale) => sale.id === selectedId);
     const completed = periodSales.filter((sale) => sale.status === 'Completed');
     const periodRevenue = completed.reduce((sum, sale) => sum + getNetSaleTotal(sale), 0);
@@ -181,6 +184,47 @@ export default function Sales({navigate, viewId}) {
             </PrettySelect><span className="filter-spacer"/><span
                 className="filter-note">{currency(filtered.filter((sale) => sale.status === 'Completed').reduce((sum, sale) => sum + getNetSaleTotal(sale), 0))} in filtered sales</span>
             </div>
+            {pendingSales.length > 0 && <section className="card table-card pending-sales-card">
+                <div className="table-card-top">
+                    <div><Clock3 size={17}/><strong>Pending sales</strong></div>
+                    <span>{pendingSales.length} awaiting completion</span></div>
+                <div className="table-wrap">
+                    <table className="data-table">
+                        <thead>
+                        <tr>
+                            <th>Sale ID</th>
+                            <th>Customer</th>
+                            <th>Sold by</th>
+                            <th>Items</th>
+                            <th>Payment</th>
+                            <th>Date</th>
+                            <th>Amount</th>
+                            <th>Status</th>
+                            <th/>
+                        </tr>
+                        </thead>
+                        <tbody>{pendingSales.map((sale) => <tr key={sale.id} className="clickable-row"
+                                                               onClick={() => setSelectedId(sale.id)}>
+                            <td data-label="Sale ID">
+                                <button className="table-link">{sale.id}</button>
+                            </td>
+                            <td data-label="Customer" data-wide="true">
+                                <div className="customer-cell">
+                                    <span>{sale.customer.slice(0, 1)}</span><strong>{sale.customer}</strong></div>
+                            </td>
+                            <td data-label="Sold by" className="muted">{sale.cashier || 'Unknown'}</td>
+                            <td data-label="Items"
+                                className="muted">{sale.items.reduce((sum, item) => sum + item.qty, 0)} units
+                            </td>
+                            <td data-label="Payment" className="muted">{sale.payment}</td>
+                            <td data-label="Date" className="muted">{dateLabel(sale.createdAt, true)}</td>
+                            <td data-label="Amount"><strong>{currency(getNetSaleTotal(sale))}</strong></td>
+                            <td data-label="Status"><StatusBadge status={sale.status}/></td>
+                            <td data-label="View"><ChevronRight size={16} className="muted"/></td>
+                        </tr>)}</tbody>
+                    </table>
+                </div>
+            </section>}
             <section className="card table-card">
                 {visible.length ? <div className="table-wrap">
                         <table className="data-table">
@@ -188,6 +232,7 @@ export default function Sales({navigate, viewId}) {
                             <tr>
                                 <th>Sale ID</th>
                                 <th>Customer</th>
+                                <th>Sold by</th>
                                 <th>Items</th>
                                 <th>Payment</th>
                                 <th>Date</th>
@@ -206,6 +251,7 @@ export default function Sales({navigate, viewId}) {
                                     <div className="customer-cell">
                                         <span>{sale.customer.slice(0, 1)}</span><strong>{sale.customer}</strong></div>
                                 </td>
+                                <td data-label="Sold by" className="muted">{sale.cashier || 'Unknown'}</td>
                                 <td data-label="Items"
                                     className="muted">{sale.items.reduce((sum, item) => sum + item.qty, 0)} units
                                 </td>
@@ -223,11 +269,12 @@ export default function Sales({navigate, viewId}) {
                             </tbody>
                         </table>
                     </div> :
-                    <EmptyState title="No sales found" description="Try a different filter or record your first sale."
+                    <EmptyState title={pendingSales.length ? 'No current sales found' : 'No sales found'}
+                                description="Try a different filter or record your first sale."
                                 action={session.role !== 'Inventory Staff' ?
                                     <button className="button button-primary" onClick={() => navigate('sales/new')}>New
                                         Sale</button> : null} icon={ReceiptText}/>}
-                <Pagination page={page} pageCount={pageCount} onPageChange={setPage} total={filtered.length}
+                <Pagination page={page} pageCount={pageCount} onPageChange={setPage} total={currentSales.length}
                             pageSize={pageSize}/>
             </section>
             <SaleDetail sale={selected} onClose={() => {
@@ -239,8 +286,8 @@ export default function Sales({navigate, viewId}) {
 }
 
 /** @param {{ navigate: (path: string) => void }} props */
-export function NewSale({navigate}) {
-    const {products, categories, createSale} = useStore();
+function NewSale({navigate}) {
+    const {products, categories, sales, createSale} = useStore();
     const [search, setSearch] = useState('');
     const [category, setCategory] = useState('all');
     const [cart, setCart] = useState(/** @type {Array<{ productId: string, qty: number }>} */ ([]));
@@ -274,6 +321,11 @@ export function NewSale({navigate}) {
     });
     const total = cartRows.reduce((sum, item) => sum + item.qty * item.product.price, 0);
     const totalUnits = cart.reduce((sum, item) => sum + item.qty, 0);
+    const customerSuggestions = useMemo(() => [...new Set(sales.map((sale) => sale.customer).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [sales]);
+    const matchingCustomers = useMemo(() => {
+        const term = customer.trim().toLowerCase();
+        return term.length >= 1 ? customerSuggestions.filter((name) => name.toLowerCase().includes(term)).slice(0, 8) : [];
+    }, [customer, customerSuggestions]);
 
     const add = (/** @type {import('../types.js').Product} */ product) => {
         setError('');
@@ -346,7 +398,10 @@ export function NewSale({navigate}) {
                     <div className="sale-product-search"><Search size={19}/><input value={search}
                                                                                    onChange={(event) => setSearch(event.target.value)}
                                                                                    placeholder="Search by product name or SKU…"
-                                                                                   autoFocus/></div>
+                                                                                   autoFocus/>{search &&
+                        <button type="button" className="sale-search-clear"
+                                onClick={() => setSearch('')} aria-label="Clear product search" title="Clear search"><X
+                            size={17}/></button>}</div>
                     <div className="category-chips">
                         <button className={category === 'all' ? 'active' : ''} onClick={() => setCategory('all')}>All
                             products
@@ -382,9 +437,16 @@ export function NewSale({navigate}) {
                             <button className="text-button text-danger" onClick={() => setCart([])}>Clear</button>}
                     </div>
                     <Field label="Customer name">
-                        <div className="input-with-icon"><UserRound size={17}/><input value={customer}
-                                                                                      onChange={(event) => setCustomer(event.target.value)}
-                                                                                      placeholder="Walk-in Customer"/>
+                        <div className="input-with-icon customer-input-wrap"><UserRound size={17}/><input
+                            value={customer}
+                            onChange={(event) => setCustomer(event.target.value)}
+                            placeholder="Walk-in Customer"
+                            autoComplete="off"/>
+                            {matchingCustomers.length > 0 && <div className="customer-suggestions" role="listbox"
+                                                                  aria-label="Previous customers">{matchingCustomers.map((name) =>
+                                <button type="button" key={name}
+                                        onMouseDown={(event) => event.preventDefault()}
+                                        onClick={() => setCustomer(name)}>{name}</button>)}</div>}
                         </div>
                     </Field>
                     <div className="cart-lines">
@@ -433,3 +495,5 @@ export function NewSale({navigate}) {
         </div>
     );
 }
+
+export {NewSale};

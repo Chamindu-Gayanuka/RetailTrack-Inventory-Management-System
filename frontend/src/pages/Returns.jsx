@@ -22,6 +22,7 @@ export default function Returns({navigate}) {
     const [selectedSaleId, setSelectedSaleId] = useState(/** @type {string | null} */ (null));
     const [quantities, setQuantities] = useState(/** @type {Record<string, number>} */ ({}));
     const [reason, setReason] = useState('Damaged item');
+    const [otherReason, setOtherReason] = useState('');
     const selectedSale = sales.find((sale) => sale.id === selectedSaleId);
 
     const filteredSales = useMemo(() => sales.filter((sale) => {
@@ -40,6 +41,7 @@ export default function Returns({navigate}) {
         setSelectedSaleId(sale.id);
         setQuantities({});
         setReason('Damaged item');
+        setOtherReason('');
     };
     const closeReturn = () => {
         setSelectedSaleId(null);
@@ -59,7 +61,11 @@ export default function Returns({navigate}) {
             productId,
             qty
         }));
-        const record = await createReturn({saleId: selectedSale.id, reason, items});
+        const record = await createReturn({
+            saleId: selectedSale.id,
+            reason: reason === 'Other' ? (otherReason.trim() || 'Other') : reason,
+            items
+        });
         if (record) closeReturn();
     };
     const exportReturns = () => {
@@ -113,6 +119,7 @@ export default function Returns({navigate}) {
                         <tr>
                             <th>Sale ID</th>
                             <th>Customer</th>
+                            <th>Sold by</th>
                             <th>Date</th>
                             <th>Items</th>
                             <th>Net Amount</th>
@@ -123,15 +130,18 @@ export default function Returns({navigate}) {
                         <tbody>
                         {visible.map((sale) => {
                             const fullyReturned = sale.items.every((item) => getReturnedQuantity(returns, sale.id, item.productId) >= item.qty);
+                            const acceptedReturn = returns.find((record) => record.saleId === sale.id);
                             return <tr key={sale.id}>
                                 <td data-label="Sale ID"><strong className="monospace">{sale.id}</strong></td>
                                 <td data-label="Customer" data-wide="true"><strong>{sale.customer}</strong></td>
+                                <td data-label="Sold by" className="muted">{sale.cashier || 'Unknown'}</td>
                                 <td data-label="Date" className="muted">{dateLabel(sale.createdAt, true)}</td>
                                 <td data-label="Items">{sale.items.reduce((sum, item) => sum + item.qty, 0)} units</td>
                                 <td data-label="Net Amount">
                                     <strong>{currency(sale.total - Number(sale.refundedTotal || 0))}</strong></td>
-                                <td data-label="Return Status">{sale.returnStatus ? <StatusBadge
-                                        status={sale.returnStatus === 'Returned' ? 'out' : 'attention'}>{sale.returnStatus}</StatusBadge> :
+                                <td data-label="Return Status">{sale.returnStatus ? <><StatusBadge
+                                        status="attention">Return Accepted</StatusBadge>{acceptedReturn?.processedBy &&
+                                        <small className="return-status-text">By {acceptedReturn.processedBy}</small>}</> :
                                     <span className="muted">No returns</span>}</td>
                                 <td data-label="Action">
                                     <button className="button button-secondary button-small"
@@ -223,6 +233,11 @@ export default function Returns({navigate}) {
                         <option>Quality issue</option>
                         <option>Other</option>
                     </PrettySelect></Field>
+                    {reason === 'Other' && <Field label="Other return reason"
+                                                  hint="Optional. If left blank, the reason is saved as Other.">
+                        <input value={otherReason} onChange={(event) => setOtherReason(event.target.value)}
+                               placeholder="Type another reason"/>
+                    </Field>}
                     <div className="return-refund-summary">
                         <span>Refund total</span><strong>{currency(refundTotal)}</strong></div>
                 </div>}
