@@ -194,6 +194,7 @@ export interface StoreValue {
     toasts: ToastMessage[];
     notify: (message: string, type?: string, title?: string) => string;
     ready?: boolean;
+    dataVersion?: number;
     login: (account: AuthAccount, remember?: boolean) => void | Promise<void>;
     logout: () => void;
 
