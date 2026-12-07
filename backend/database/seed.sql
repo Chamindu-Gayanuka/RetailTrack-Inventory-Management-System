@@ -1,16 +1,17 @@
--- Seed data for local/demo environments (3 non-admin users, categories + 31 products).
--- Safe to re-run: existing rows are left untouched.
--- The administrator is created separately from ADMIN_NAME, ADMIN_EMAIL, and ADMIN_PASSWORD
--- in backend/.env by the application bootstrap or the generated seed workflow.
--- The remaining seeded users use the development password: password.
+-- Seed data for local/demo environments (4 demo users, categories + 31 products).
+-- Safe to re-run: existing rows are updated with these development credentials.
+-- The generated .env seed workflow applies the configured ADMIN_* values after this demo data.
+-- All accounts below use the development password: password.
 -- This file is for development/testing only; never use these credentials in production.
 
 insert into users (full_name, email, phone, password_hash, role, email_verified, is_active)
-values ('Chathuranga Sampath', 'chathuranga@demo.dev', null,
+values ('Chamindu Gayanuka', 'chamindu@local.dev', null,
+        '$2a$10$vx6htugaV4KRG2ucXc8iHOo/Ch4FRfM7aa6Tpc79j9ecPo9U6APsu', 'ADMIN', true, true),
+       ('Chathuranga Sampath', 'chathuranga@local.dev', null,
         '$2a$10$vx6htugaV4KRG2ucXc8iHOo/Ch4FRfM7aa6Tpc79j9ecPo9U6APsu', 'INVENTORY_STAFF', true, true),
        ('Dilwan Thennakon', 'dilwan@local.dev', null,
         '$2a$10$vx6htugaV4KRG2ucXc8iHOo/Ch4FRfM7aa6Tpc79j9ecPo9U6APsu', 'CASHIER', true, true),
-       ('Sandun Madushan', 'sandu@local.dev', null,
+       ('Sandun Madushan', 'sandun@local.dev', null,
         '$2a$10$vx6htugaV4KRG2ucXc8iHOo/Ch4FRfM7aa6Tpc79j9ecPo9U6APsu', 'CASHIER', true, true)
 on conflict (email) do update set full_name            = excluded.full_name,
                                   phone                = excluded.phone,
@@ -85,6 +86,7 @@ on conflict (sku) do nothing;
 do
 $$
     declare
+        v_admin      uuid;
         v_inventory  uuid;
         v_dilwan     uuid;
         v_sandun     uuid;
@@ -98,15 +100,16 @@ $$
         v_return_one uuid;
         v_now        timestamptz := now();
     begin
-        select id into v_inventory from users where email = 'chathuranga@demo.dev';
-        select id into v_dilwan from users where email = 'dilwan@local.dev';
-        select id into v_sandun from users where email = 'sandu@local.dev';
-        select id into v_pen from products where sku = 'ST-003';
-        select id into v_book from products where sku = 'ST-001';
-        select id into v_mop from products where sku = 'HH-003';
-        select id into v_jug from products where sku = 'PL-004';
+        select id into v_admin from public.users where email = 'chamindu@local.dev';
+        select id into v_inventory from public.users where email = 'chathuranga@local.dev';
+        select id into v_dilwan from public.users where email = 'dilwan@local.dev';
+        select id into v_sandun from public.users where email = 'sandun@local.dev';
+        select id into v_pen from public.products where sku = 'ST-003';
+        select id into v_book from public.products where sku = 'ST-001';
+        select id into v_mop from public.products where sku = 'HH-003';
+        select id into v_jug from public.products where sku = 'PL-004';
 
-        if v_inventory is null or v_dilwan is null or v_sandun is null then
+        if v_admin is null or v_inventory is null or v_dilwan is null or v_sandun is null then
             raise exception 'Seed users are missing. Run the user section of seed.sql first.';
         end if;
         if v_pen is null or v_book is null or v_mop is null or v_jug is null then
@@ -316,7 +319,7 @@ $$
         v_now    timestamptz := now();
     begin
         select id into v_dilwan from users where email = 'dilwan@local.dev';
-        select id into v_sandun from users where email = 'sandu@local.dev';
+        select id into v_sandun from public.users where email = 'sandun@local.dev';
         select id into v_admin from users where role = 'ADMIN' and is_active = true order by created_at limit 1;
 
         insert into sales (sale_number, customer_name, payment_method, status, total_amount, item_count, processed_by,

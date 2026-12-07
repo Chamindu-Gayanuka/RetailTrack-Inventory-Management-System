@@ -45,14 +45,22 @@ export default function Settings() {
     } = useStore();
     const [tab, setTab] = useState('store');
     const [form, setForm] = useState(settings);
+    const [formDirty, setFormDirty] = useState(false);
     const [importCandidate, setImportCandidate] = useState(/** @type {any} */ (null));
     const [importError, setImportError] = useState('');
     const backupFileRef = useRef(/** @type {HTMLInputElement | null} */ (null));
-    useEffect(() => setForm(settings), [settings]);
-    const set = (/** @type {keyof import('../types.js').StoreSettings} */ key, /** @type {string | boolean} */ value) => setForm((current) => /** @type {import('../types.js').StoreSettings} */ ({
-        ...current,
-        [key]: value
-    }));
+    useEffect(() => {
+        if (!formDirty) setForm(settings);
+    }, [settings, formDirty]);
+    const set = (/** @type {keyof import('../types.js').StoreSettings} */ key, /** @type {string | boolean} */ value) => {
+        setFormDirty(true);
+        setForm((current) => /** @type {import('../types.js').StoreSettings} */ ({...current, [key]: value}));
+    };
+    const saveSettings = async () => {
+        const saved = await updateSettings(form);
+        if (saved) setFormDirty(false);
+        return saved;
+    };
 
     const backupData = {settings, profile, products, categories, sales, returns, purchaseOrders, users, transactions};
     const downloadDataExport = async () => {
@@ -86,7 +94,7 @@ export default function Settings() {
         <div>
             <PageHeader title="Settings"
                         description="Configure your store, notifications, security and data preferences."
-                        actions={<button className="button button-primary" onClick={() => updateSettings(form)}><Save
+                        actions={<button className="button button-primary" onClick={saveSettings}><Save
                             size={16}/>Save Changes</button>}/>
             <div className="settings-layout">
                 <aside className="card settings-nav">
@@ -137,7 +145,7 @@ export default function Settings() {
                             <option>Asia/Colombo (GMT+5:30)</option>
                         </PrettySelect></Field></div>
                         <div className="settings-save-row"><span>Changes are saved to the local data store</span>
-                            <button className="button button-primary" onClick={() => updateSettings(form)}>Save Store
+                            <button className="button button-primary" onClick={saveSettings}>Save Store
                                 Profile
                             </button>
                         </div>
@@ -165,7 +173,7 @@ export default function Settings() {
                             alerts remain available regardless of these preferences.
                         </div>
                         <div className="settings-save-row"><span>Preferences apply to Chamindu’s account</span>
-                            <button className="button button-primary" onClick={() => updateSettings(form)}>Save
+                            <button className="button button-primary" onClick={saveSettings}>Save
                                 Preferences
                             </button>
                         </div>
@@ -326,13 +334,16 @@ export function Profile({forcePasswordChange = false}) {
         role: session.role,
     };
     const [form, setForm] = useState(account);
+    const [formDirty, setFormDirty] = useState(false);
     const [currentPassword, setCurrentPassword] = useState('');
     const emailChanged = form.email.trim().toLowerCase() !== (session.email || '').toLowerCase();
     const [passwordOpen, setPasswordOpen] = useState(forcePasswordChange);
     const [avatarUploading, setAvatarUploading] = useState(false);
     const [avatarProgress, setAvatarProgress] = useState(0);
     const fileRef = useRef(/** @type {HTMLInputElement | null} */ (null));
-    useEffect(() => setForm(account), [session.userId, session.name, session.email, session.avatar, profile]);
+    useEffect(() => {
+        if (!formDirty) setForm(account);
+    }, [session.userId, session.name, session.email, session.avatar, profile, formDirty]);
     useEffect(() => {
         if (forcePasswordChange) setPasswordOpen(true);
     }, [forcePasswordChange]);
@@ -353,6 +364,7 @@ export function Profile({forcePasswordChange = false}) {
         reader.onload = async () => {
             const avatar = /** @type {string} */ (reader.result);
             setForm((current) => ({...current, avatar}));
+            setFormDirty(true);
             setAvatarProgress(75);
             try {
                 await updateProfile({avatar});
@@ -394,6 +406,7 @@ export function Profile({forcePasswordChange = false}) {
                                                     try {
                                                         await updateProfile({avatar: null});
                                                         setForm((current) => ({...current, avatar: null}));
+                                                        setFormDirty(false);
                                                         setAvatarProgress(100);
                                                     } finally {
                                                         window.setTimeout(() => {
@@ -430,7 +443,10 @@ export function Profile({forcePasswordChange = false}) {
                 }
                 Promise.resolve(updateProfile({...form, currentPassword: emailChanged ? currentPassword : undefined}))
                     .then((saved) => {
-                        if (saved) setCurrentPassword('');
+                        if (saved) {
+                            setCurrentPassword('');
+                            setFormDirty(false);
+                        }
                     });
             }}>
                 <div className="profile-form-grid">
@@ -439,22 +455,25 @@ export function Profile({forcePasswordChange = false}) {
                             <div><h2>Personal Details</h2><p>Your account contact information.</p></div>
                         </div>
                         <Field label="Full Name"><input aria-label="Full Name" value={form.name}
-                                                        onChange={(event) => setForm({
-                                                            ...form,
-                                                            name: event.target.value
-                                                        })}/></Field><Field label="Email Address"><input
+                                                        onChange={(event) => {
+                                                            setForm({...form, name: event.target.value});
+                                                            setFormDirty(true);
+                                                        }}/></Field><Field label="Email Address"><input
                         aria-label="Email Address" type="email" value={form.email}
-                        onChange={(event) => setForm({...form, email: event.target.value})}/></Field>{emailChanged &&
+                        onChange={(event) => {
+                            setForm({...form, email: event.target.value});
+                            setFormDirty(true);
+                        }}/></Field>{emailChanged &&
                         <Field label="Current Password" hint="Required to change the email address on your account.">
                             <input aria-label="Current Password" type="password" autoComplete="current-password"
                                    value={currentPassword}
                                    onChange={(event) => setCurrentPassword(event.target.value)}/>
                         </Field>}<Field
                         label="Phone Number"><input aria-label="Phone Number" value={form.phone}
-                                                    onChange={(event) => setForm({
-                                                        ...form,
-                                                        phone: event.target.value
-                                                    })}/></Field></section>
+                                                    onChange={(event) => {
+                                                        setForm({...form, phone: event.target.value});
+                                                        setFormDirty(true);
+                                                    }}/></Field></section>
                     <section className="form-section">
                         <div className="form-section-heading"><span><ShieldCheck size={18}/></span>
                             <div><h2>System Role & Access</h2><p>Permissions assigned by the system owner.</p></div>
