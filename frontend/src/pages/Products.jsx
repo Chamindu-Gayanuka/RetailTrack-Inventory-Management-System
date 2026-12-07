@@ -303,7 +303,7 @@ const blankProduct = {
 
 /** @param {{ navigate: (path: string) => void, productId?: string }} props */
 export function ProductForm({navigate, productId}) {
-    const {products, categories, addProduct, updateProduct, addCategory, getNextSku} = useStore();
+    const {products, categories, addProduct, updateProduct, addCategory, getNextSku, notify} = useStore();
     const existing = products.find((product) => product.id === productId);
     const [form, setForm] = useState(() => /** @type {ProductFormState} */ (existing ? {...existing} : blankProduct));
     const [errors, setErrors] = useState(/** @type {ProductFormErrors} */ ({}));
@@ -349,6 +349,8 @@ export function ProductForm({navigate, productId}) {
         if (Number(form.minStock) < 0) next.minStock = 'Minimum stock cannot be negative.';
         if (!existing && Number(form.stock) < 0) next.stock = 'Initial stock cannot be negative.';
         setErrors(next);
+        if (next.sku?.includes('already exists')) notify(next.sku, 'error');
+        if (next.categoryId?.includes('already exists')) notify(next.categoryId, 'error');
         return Object.keys(next).length === 0;
     };
 
