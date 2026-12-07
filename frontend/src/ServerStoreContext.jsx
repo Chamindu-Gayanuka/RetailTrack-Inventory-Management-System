@@ -1,7 +1,7 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {StoreContext} from './store-context.js';
-import {initialSettings} from './data.js';
-import {api, ApiError, fetchAll, getToken, onUnauthorized, setToken} from './api/client.js';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { StoreContext } from './store-context.js';
+import { initialSettings } from './data.js';
+import { api, ApiError, fetchAll, getToken, onUnauthorized, setToken } from './api/client.js';
 import {
     adaptProduct,
     adaptPurchaseOrder,
@@ -46,22 +46,24 @@ function toSession(user, remember) {
 const messageOf = (error) => (error instanceof Error ? error.message : 'Something went wrong. Please try again.');
 
 /** @param {{ children: import('react').ReactNode }} props */
-export function StoreProvider({children}) {
-    const [products, setProducts] = useState(/** @type {any[]} */ ([]));
-    const [categories, setCategories] = useState(/** @type {any[]} */ ([]));
-    const [sales, setSales] = useState(/** @type {any[]} */ ([]));
-    const [returns, setReturns] = useState(/** @type {any[]} */ ([]));
-    const [purchaseOrders, setPurchaseOrders] = useState(/** @type {any[]} */ ([]));
-    const [transactions, setTransactions] = useState(/** @type {any[]} */ ([]));
-    const [users, setUsers] = useState(/** @type {any[]} */ ([]));
-    const [settings, setSettings] = useState(/** @type {any} */ (initialSettings));
-    const [publicSettings, setPublicSettings] = useState(/** @type {any} */ (initialSettings));
-    const [session, setSession] = useState(/** @type {Session | null} */ (null));
+export function StoreProvider({ children }) {
+    const [products, setProducts] = useState(/** @type {any[]} */([]));
+    const [categories, setCategories] = useState(/** @type {any[]} */([]));
+    const [sales, setSales] = useState(/** @type {any[]} */([]));
+    const [returns, setReturns] = useState(/** @type {any[]} */([]));
+    const [purchaseOrders, setPurchaseOrders] = useState(/** @type {any[]} */([]));
+    const [transactions, setTransactions] = useState(/** @type {any[]} */([]));
+    const [users, setUsers] = useState(/** @type {any[]} */([]));
+    const [settings, setSettings] = useState(/** @type {any} */(initialSettings));
+    const [publicSettings, setPublicSettings] = useState(/** @type {any} */(initialSettings));
+    const [session, setSession] = useState(/** @type {Session | null} */(null));
     const [ready, setReady] = useState(false);
-    const [toasts, setToasts] = useState(/** @type {ToastMessage[]} */ ([]));
-    const salesRef = useRef(/** @type {any[]} */ ([]));
+    // Changes made by another signed-in user are picked up by the short server refresh cycle.
+    const [dataVersion, setDataVersion] = useState(0);
+    const [toasts, setToasts] = useState(/** @type {ToastMessage[]} */([]));
+    const salesRef = useRef(/** @type {any[]} */([]));
     salesRef.current = sales;
-    const sessionRef = useRef(/** @type {Session | null} */ (null));
+    const sessionRef = useRef(/** @type {Session | null} */(null));
     sessionRef.current = session;
 
     const dismissToast = useCallback((/** @type {string} */ id) => {
@@ -71,7 +73,7 @@ export function StoreProvider({children}) {
     /** @type {import('./types.js').StoreValue['notify']} */
     const notify = useCallback((message, type = 'success', title) => {
         const id = `${Date.now()}-${Math.random()}`;
-        setToasts((current) => [...current.slice(-2), {id, message, type, title}]);
+        setToasts((current) => [...current.slice(-2), { id, message, type, title }]);
         window.setTimeout(() => dismissToast(id), 4200);
         return id;
     }, [dismissToast]);
@@ -107,9 +109,33 @@ export function StoreProvider({children}) {
         };
         const names = only || Object.keys(jobs);
         const results = await Promise.allSettled(names.map((/** @type {string} */ name) => jobs[name]()));
+        setDataVersion((version) => version + 1);
         const failure = results.find((result) => result.status === 'rejected' && !(result.reason instanceof ApiError && (result.reason.status === 403 || result.reason.status === 401)));
         if (failure && failure.status === 'rejected') notify(messageOf(failure.reason), 'error', 'Could not load data');
     }, [notify]);
+
+    // Keep every open session current. This is intentionally server-backed rather than browser storage,
+    // so separate browsers/users see completed sales, returns, stock and catalog changes immediately.
+    useEffect(() => {
+        if (!ready || !session || session.mustChangePassword) return undefined;
+        let stopped = false;
+        const refresh = () => {
+            if (stopped || document.visibilityState !== 'visible') return;
+            const names = ['products', 'categories', 'sales', 'returns', 'transactions', 'purchaseOrders', 'settings'];
+            if (session.role === 'Administrator') names.push('users');
+            loadData(session.role, undefined, names);
+        };
+        const timer = window.setInterval(refresh, 2000);
+        const onVisible = () => {
+            if (document.visibilityState === 'visible') refresh();
+        };
+        document.addEventListener('visibilitychange', onVisible);
+        return () => {
+            stopped = true;
+            window.clearInterval(timer);
+            document.removeEventListener('visibilitychange', onVisible);
+        };
+    }, [ready, session?.role, session?.mustChangePassword, loadData]);
 
     const reload = useCallback((/** @type {string[]} */ names) => {
         const current = sessionRef.current;
@@ -132,8 +158,8 @@ export function StoreProvider({children}) {
         } catch { /* storage blocked */
         }
         // Public branding is loaded before authentication and never includes private settings.
-        api.get('/settings/public', undefined, {auth: false}).then((json) => {
-            if (!cancelled && json.data) setPublicSettings((current) => ({...current, ...json.data}));
+        api.get('/settings/public', undefined, { auth: false }).then((json) => {
+            if (!cancelled && json.data) setPublicSettings((current) => ({ ...current, ...json.data }));
         }).catch(() => { /* Public branding has a safe local fallback. */
         });
         onUnauthorized(() => {
@@ -202,7 +228,7 @@ export function StoreProvider({children}) {
      */
     const authenticate = useCallback(async (/** @type {string} */ email, /** @type {string} */ password) => {
         try {
-            const json = await api.post('/auth/login', {email: email.trim(), password}, {auth: false});
+            const json = await api.post('/auth/login', { email: email.trim(), password }, { auth: false });
             setToken(json.data.token, false); // kept for this tab until login() decides where to store it
             const user = adaptUser(json.data.user);
             return {
@@ -235,15 +261,15 @@ export function StoreProvider({children}) {
 
     const changePassword = useCallback(async (/** @type {string} */ currentPassword, /** @type {string} */ newPassword) => {
         try {
-            const json = await api.post('/auth/change-password', {currentPassword, newPassword});
+            const json = await api.post('/auth/change-password', { currentPassword, newPassword });
             if (json.data?.token) setToken(json.data.token, sessionRef.current?.remember !== false);
             if (json.data?.user) {
                 const updated = adaptUser(json.data.user);
-                setSession((current) => current ? {...current, ...toSession(updated, current.remember)} : current);
+                setSession((current) => current ? { ...current, ...toSession(updated, current.remember) } : current);
             }
-            return {ok: true, message: ''};
+            return { ok: true, message: '' };
         } catch (error) {
-            return {ok: false, message: messageOf(error)};
+            return { ok: false, message: messageOf(error) };
         }
     }, []);
 
@@ -268,7 +294,7 @@ export function StoreProvider({children}) {
     // ---- Catalog ------------------------------------------------------------------------------------
 
     const addProduct = useCallback((/** @type {any} */ data) => attempt(async () => {
-        const body = {...toProductBody(data), stock: Number(data.stock || 0), active: data.active !== false};
+        const body = { ...toProductBody(data), stock: Number(data.stock || 0), active: data.active !== false };
         const json = await api.post('/products', body);
         await reload(['products', 'transactions', 'categories']);
         notify(`${json.data.name} was added to the catalog.`);
@@ -293,7 +319,7 @@ export function StoreProvider({children}) {
         const selected = products.find((product) => product.id === id);
         if (!selected) return false;
         return attempt(async () => {
-            await api.patch(`/products/${id}/status`, {active: !selected.active});
+            await api.patch(`/products/${id}/status`, { active: !selected.active });
             await reload(['products']);
             notify(`${selected.name} is now ${selected.active ? 'inactive' : 'active'}.`, 'info');
             return true;
@@ -301,14 +327,14 @@ export function StoreProvider({children}) {
     }, [attempt, notify, products, reload]);
 
     const addCategory = useCallback((/** @type {any} */ data) => attempt(async () => {
-        const json = await api.post('/categories', {name: data.name, description: data.description, color: data.color});
+        const json = await api.post('/categories', { name: data.name, description: data.description, color: data.color });
         await reload(['categories']);
         notify(`${json.data.name} category created.`);
         return json.data;
     }, null), [attempt, notify, reload]);
 
     const updateCategory = useCallback((/** @type {string} */ id, /** @type {any} */ data) => attempt(async () => {
-        await api.patch(`/categories/${id}`, {name: data.name, description: data.description, color: data.color});
+        await api.patch(`/categories/${id}`, { name: data.name, description: data.description, color: data.color });
         await reload(['categories', 'products']);
         notify('Category updated.');
         return true;
@@ -327,7 +353,7 @@ export function StoreProvider({children}) {
     // ---- Inventory ----------------------------------------------------------------------------------
 
     const restock = useCallback((/** @type {string} */ productId, /** @type {number} */ quantity, note = 'Manual stock addition') => attempt(async () => {
-        await api.post('/inventory/restock', {productId, quantity: Number(quantity), note});
+        await api.post('/inventory/restock', { productId, quantity: Number(quantity), note });
         const product = products.find((item) => item.id === productId);
         await reload(['products', 'transactions']);
         notify(`${Number(quantity)} units added to ${product?.name || 'the product'}.`);
@@ -335,14 +361,14 @@ export function StoreProvider({children}) {
     }, false), [attempt, notify, products, reload]);
 
     const adjustStock = useCallback((/** @type {string} */ productId, /** @type {number} */ change, /** @type {string} */ reason) => attempt(async () => {
-        await api.post('/inventory/adjustments', {productId, change: Number(change), reason});
+        await api.post('/inventory/adjustments', { productId, change: Number(change), reason });
         await reload(['products', 'transactions']);
         notify('Stock adjustment recorded.');
         return true;
     }, false), [attempt, notify, reload]);
 
     /** @param {string} categoryId */
-    const getNextSku = useCallback(async (categoryId) => (await api.get('/products/next-sku', {categoryId})).data.sku, []);
+    const getNextSku = useCallback(async (categoryId) => (await api.get('/products/next-sku', { categoryId })).data.sku, []);
 
     /** @param {Record<string, string | number | undefined>} query */
     const getDashboard = useCallback(async (query = {}) => (await api.get('/dashboard', query)).data, []);
@@ -355,7 +381,7 @@ export function StoreProvider({children}) {
     // ---- Sales and returns --------------------------------------------------------------------------
 
     const createSale = useCallback((/** @type {{customer: string, items: Array<{productId: string, qty: number}>, payment?: string, status?: string}} */ input) => attempt(async () => {
-        const {customer, items, payment = 'Cash', status = 'Completed'} = input;
+        const { customer, items, payment = 'Cash', status = 'Completed' } = input;
         if (!items.length) {
             notify('Add at least one product to the sale.', 'error');
             return null;
@@ -364,7 +390,7 @@ export function StoreProvider({children}) {
             customer: customer.trim(),
             payment,
             status,
-            items: items.map((item) => ({productId: item.productId, qty: Number(item.qty)})),
+            items: items.map((item) => ({ productId: item.productId, qty: Number(item.qty) })),
         });
         const sale = adaptSale(json.data);
         await reload(['products', 'sales', 'transactions']);
@@ -405,7 +431,7 @@ export function StoreProvider({children}) {
             notify('Select at least one item and quantity to return.', 'error');
             return null;
         }
-        const json = await api.post('/returns', {saleId: sale.uuid, reason: input.reason.trim(), items});
+        const json = await api.post('/returns', { saleId: sale.uuid, reason: input.reason.trim(), items });
         const record = adaptReturn(json.data);
         await reload(['products', 'sales', 'returns', 'transactions']);
         notify(`${record.id} processed for ${input.saleId}. Stock was updated.`);
@@ -436,7 +462,7 @@ export function StoreProvider({children}) {
         await reload(['users']);
         const createdUser = json.data.user || json.data;
         if (json.data.temporaryPassword) {
-            notify(`SMTP is unavailable. Temporary password for ${data.email}: ${json.data.temporaryPassword}`, 'info', 'User created - share securely');
+            notify(`SMTP is unavailable. Temporary password for ${data.email}: ${json.data.temporaryPassword}`, 'info', 'User created — share securely');
         } else {
             notify(`User account for ${data.email} was created. A temporary password was emailed.`);
         }
@@ -455,7 +481,7 @@ export function StoreProvider({children}) {
         const target = users.find((user) => user.id === id);
         if (!target) return;
         await attempt(async () => {
-            await api.patch(`/users/${id}/status`, {active: !target.active});
+            await api.patch(`/users/${id}/status`, { active: !target.active });
             await reload(['users']);
             notify('User access updated.', 'info');
             return true;
@@ -472,8 +498,8 @@ export function StoreProvider({children}) {
         }).filter(([, value]) => value !== undefined));
         const json = await api.patch('/users/me', body);
         const me = adaptUser(json.data.user || json.data);
-        setSession((current) => current ? {...current, name: me.name, email: me.email, avatar: me.avatar} : current);
-        setUsers((current) => current.some((user) => user.id === me.id) ? current.map((user) => user.id === me.id ? {...user, ...me} : user) : current);
+        setSession((current) => current ? { ...current, name: me.name, email: me.email, avatar: me.avatar } : current);
+        setUsers((current) => current.some((user) => user.id === me.id) ? current.map((user) => user.id === me.id ? { ...user, ...me } : user) : current);
         notify('Your profile changes were saved.');
         return true;
     }, false), [attempt, notify]);
@@ -481,8 +507,8 @@ export function StoreProvider({children}) {
     const markEmailVerified = useCallback((/** @type {any} */ verifiedUser = null) => {
         const current = sessionRef.current;
         if (!current) return;
-        setUsers((list) => list.map((user) => user.id === current.userId ? {...user, emailVerified: true} : user));
-        setSession((sessionValue) => sessionValue ? {...sessionValue, emailVerified: true} : sessionValue);
+        setUsers((list) => list.map((user) => user.id === current.userId ? { ...user, emailVerified: true } : user));
+        setSession((sessionValue) => sessionValue ? { ...sessionValue, emailVerified: true } : sessionValue);
         if (verifiedUser) setUsers((list) => list.map((user) => user.id === current.userId ? {
             ...user, ...adaptUser(verifiedUser),
             emailVerified: true
@@ -526,7 +552,7 @@ export function StoreProvider({children}) {
             notify('Import cancelled. Nothing was changed.', 'info');
             return false;
         }
-        await api.post('/backup/import', {mode: 'replace', password, confirm: 'REPLACE ALL DATA', backup: data});
+        await api.post('/backup/import', { mode: 'replace', password, confirm: 'REPLACE ALL DATA', backup: data });
         const current = sessionRef.current;
         if (current) await loadData(current.role);
         notify('Backup imported successfully.');
@@ -545,7 +571,7 @@ export function StoreProvider({children}) {
         };
     }, [session, users]);
 
-    const value = useMemo(() => /** @type {import('./types.js').StoreValue} */ (/** @type {unknown} */ ({
+    const value = useMemo(() => /** @type {import('./types.js').StoreValue} */(/** @type {unknown} */ ({
         products,
         categories,
         sales,
@@ -591,8 +617,9 @@ export function StoreProvider({children}) {
         updateSettings,
         importBackup,
         ready,
+        dataVersion,
     })), [
-        products, categories, sales, returns, purchaseOrders, transactions, users, profile, settings, publicSettings, session, toasts, ready,
+        products, categories, sales, returns, purchaseOrders, transactions, users, profile, settings, publicSettings, session, toasts, ready, dataVersion,
         dismissToast, notify, login, logout, authenticate, changePassword,
         addProduct, updateProduct, deleteProduct, toggleProduct, restock, adjustStock, getNextSku, getDashboard, getReport,
         getInventorySummary, getInventoryAlerts, createSale, completeSale, cancelSale, createReturn,
