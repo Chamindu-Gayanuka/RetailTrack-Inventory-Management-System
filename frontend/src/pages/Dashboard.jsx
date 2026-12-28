@@ -117,6 +117,9 @@ export default function Dashboard({ navigate }) {
                 <StatCard icon={Package} label="Active Products" value={number(stats.active)}
                     note={`Across ${categories.length} categories`} tone="blue"
                     onClick={() => navigate('products')} />
+                <StatCard icon={Package} label="Demo Card Added"
+                          note={`Across ${categories.length} categories`} tone="amber"
+                          onClick={() => navigate('products')} />
                 <StatCard icon={Boxes} label="Units in Stock" value={number(stats.units)} note="Live available quantity"
                     tone="indigo"
                     onClick={() => navigate(session.role === 'Cashier' ? 'products' : 'inventory')} />
