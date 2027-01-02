@@ -67,7 +67,7 @@ function CategoryForm({open, onClose, category}) {
         onClose();
     };
     return (
-        <Modal open={open} onClose={onClose} title={category ? 'Edit category' : 'Create category'}
+        <Modal open={open} onClose={onClose} title={category ? 'Edit Category' : 'Create category'}
                subtitle="Organize related products for easier tracking and reporting." footer={<>
             <button className="button button-secondary" onClick={onClose}>Cancel</button>
             <button className="button button-primary" type="submit"
