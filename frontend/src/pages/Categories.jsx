@@ -70,7 +70,7 @@ function CategoryForm({open, onClose, category}) {
         <Modal open={open} onClose={onClose} title={category ? 'Edit Category' : 'Create category'}
                subtitle="Organize related products for easier tracking and reporting." footer={<>
             <button className="button button-secondary" onClick={onClose}>Cancel</button>
-            <button className="button button-primary" type="Finish"
+            <button className="button button-primary" type="submit"
                     form="category-form">{category ? 'Save changes' : 'Create category'}</button>
         </>}>
             <form id="category-form" onSubmit={submit} className="form-stack">
